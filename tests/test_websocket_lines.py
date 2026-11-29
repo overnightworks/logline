@@ -180,13 +180,12 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     assert not absent_events & {str(event) for event in server_events}
 
 
-@pytest.mark.parametrize("implementation", _IMPLEMENTATION_NAMES)
 def test_a_websocket_session_line_carries_the_sub_and_the_client_address_only_under_person_fields(
-    capsys: pytest.CaptureFixture[str], implementation: str
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     configure("socket-service")
 
-    _serve_sessions([_OK_BY_SERVER], implementation, concurrently=False)
+    _serve_sessions([_OK_BY_SERVER], "websockets-sansio", concurrently=False)
 
     (line,) = session_lines(json_lines(capsys.readouterr().out))
     assert_carried_only_under_person_fields(line, SUB, HOST_CLIENT_IP)

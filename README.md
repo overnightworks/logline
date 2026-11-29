@@ -692,7 +692,7 @@ from a closed set.
 object whose `class` is one value of a closed set. A field has exactly one class. The set holds `person`, a field
 whose value identifies or locates a person; `sub` and `ip` are `person`. `person` wins over any class a later
 addition brings, so a field that is `person` stays `person`. A reader that must refuse every field naming a person
-refuses every name whose `class` is `person`. No logline module reads `shared_fields`.
+refuses every name whose `class` is `person`.
 
 ### Levels
 
