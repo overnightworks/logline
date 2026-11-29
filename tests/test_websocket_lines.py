@@ -123,9 +123,10 @@ _SESSIONS = [
 # stays; the others run in the app task, where the session line replaces it.
 _REFUSAL_EVENT = "websocket_upgrade.refused"
 _UNCODED_EVENTS = {"connection open", "websocket_handshake.failed", "uvicorn.unknown_record"}
+_SINGLE_IMPLEMENTATION = "websockets-sansio"
 _IMPLEMENTATIONS = [
     pytest.param(
-        "websockets-sansio",
+        _SINGLE_IMPLEMENTATION,
         {*_UNCODED_EVENTS, _REFUSAL_EVENT},
         id="sansio",
     ),
@@ -185,7 +186,7 @@ def test_a_websocket_session_line_carries_the_sub_and_the_client_address_only_un
 ) -> None:
     configure("socket-service")
 
-    _serve_sessions([_OK_BY_SERVER], "websockets-sansio", concurrently=False)
+    _serve_sessions([_OK_BY_SERVER], _SINGLE_IMPLEMENTATION, concurrently=False)
 
     (line,) = session_lines(json_lines(capsys.readouterr().out))
     assert_carried_only_under_person_fields(line, SUB, HOST_CLIENT_IP)
@@ -218,7 +219,7 @@ def test_concurrent_sessions_each_write_their_own_line(
     configure("socket-service")
 
     _serve_sessions(
-        [_DENIED, _NOT_ANSWERED, _OK_BY_SERVER] * 2, "websockets-sansio", concurrently=True
+        [_DENIED, _NOT_ANSWERED, _OK_BY_SERVER] * 2, _SINGLE_IMPLEMENTATION, concurrently=True
     )
 
     lines = json_lines(capsys.readouterr().out)
