@@ -77,8 +77,12 @@ class _ManualStepTimer(StepTimer):
 type _Answer = dict[str, str | bool | None]
 
 
-def _caught(caught: Exception, raised: Exception) -> _Answer:
-    return {"caught": str(caught), "same": caught is raised}
+def _is_the_raised_object(caught: Exception, raised: Exception) -> _Answer:
+    return {"same": caught is raised}
+
+
+def _names_field(caught: Exception, field: str) -> _Answer:
+    return {"names_field": field in str(caught)}
 
 
 def _failure() -> ValueError:
@@ -118,7 +122,7 @@ def _add_step_outcome_routes(app: FastAPI, steps: Steps) -> None:
             async with steps():
                 raise failure
         except ValueError as caught:
-            return _caught(caught, failure)
+            return _is_the_raised_object(caught, failure)
 
     @app.get("/step/failed-handled")
     async def step_failed_handled() -> _Answer:
@@ -128,7 +132,7 @@ def _add_step_outcome_routes(app: FastAPI, steps: Steps) -> None:
                 step.handled()
                 raise failure
         except ValueError as caught:
-            return _caught(caught, failure)
+            return _is_the_raised_object(caught, failure)
 
     @app.get("/step/failed-escaping")
     async def step_failed_escaping() -> None:
@@ -179,7 +183,7 @@ def _add_step_reason_routes(app: FastAPI, steps: Steps) -> None:
                 step.reason(STEP.ok_reason)
                 raise failure
         except ValueError as caught:
-            return _caught(caught, failure)
+            return _is_the_raised_object(caught, failure)
 
     @app.get("/step/reason-then-cancel")
     async def step_reason_then_cancel() -> _Answer:
@@ -267,7 +271,7 @@ def _add_step_field_routes(app: FastAPI, steps: Steps) -> None:
             async with steps() as step:
                 step.add(**{STEP.reserved_field: "value"})
         except ValueError as caught:
-            return {"caught": str(caught)}
+            return _names_field(caught, STEP.reserved_field)
         return {"caught": None}
 
     @app.get("/step/add-reserved-escaping")
@@ -287,7 +291,7 @@ def _add_step_failure_routes(app: FastAPI, steps: Steps) -> None:
                 step.refuse(STEP_REFUSAL_REASON)
                 raise failure
         except ValueError as caught:
-            return _caught(caught, failure)
+            return _is_the_raised_object(caught, failure)
 
     @app.get("/step/fail")
     async def step_fail() -> _Answer:
@@ -335,7 +339,7 @@ def _add_step_conflict_routes(app: FastAPI, steps: Steps) -> None:
                 step.fail(STEP.failure_reason)
                 raise failure
         except ValueError as caught:
-            return _caught(caught, failure)
+            return _is_the_raised_object(caught, failure)
 
     @app.get("/step/fail-then-cancel")
     async def step_fail_then_cancel() -> _Answer:
@@ -428,7 +432,7 @@ def _add_step_end_cancelled_routes(app: FastAPI, steps: Steps) -> None:
                 step.end_cancelled()
                 raise failure
         except ValueError as caught:
-            return _caught(caught, failure)
+            return _is_the_raised_object(caught, failure)
 
 
 def _add_step_end_failed_routes(app: FastAPI, steps: Steps) -> None:
@@ -575,7 +579,7 @@ def _add_step_start_routes(app: FastAPI, steps: Steps) -> None:
         try:
             steps(started_at=steps.now() + STEP.earlier_start_seconds)
         except ValueError as caught:
-            return {"caught": str(caught)}
+            return _names_field(caught, "started_at")
         return {"caught": None}
 
     @app.get("/step/end-twice")
@@ -599,7 +603,7 @@ def _add_step_start_routes(app: FastAPI, steps: Steps) -> None:
                 step.end()
                 raise failure
         except ValueError as caught:
-            return _caught(caught, failure)
+            return _is_the_raised_object(caught, failure)
 
 
 def _add_step_thread_routes(app: FastAPI, steps: Steps) -> None:
@@ -621,7 +625,7 @@ def _add_step_thread_routes(app: FastAPI, steps: Steps) -> None:
         try:
             await asyncio.to_thread(_sync_step, steps, failure=failure)
         except ValueError as caught:
-            return _caught(caught, failure)
+            return _is_the_raised_object(caught, failure)
         return {"caught": None}
 
     @app.get("/step/sync-endpoint")
