@@ -590,8 +590,9 @@ The rules for what a covered host logs and how. What a line never carries is [Ne
   host's own. `logline.check` judges them (see [Checking a host's source](#checking-a-hosts-source)). The
   record drops a field on the deny list.
 - The deny list, the event-name pattern, the calls and assignments that are a host's own logging setup, the
-  record's base keys and the keys of a closing line are the data file `src/logline/standard.json` in the logline package, which owns
-  them; `logline.standard` reads it.
+  record's base keys, the keys of a closing line and the class of each shared field (`shared_fields`) are the data file
+  `src/logline/standard.json` in the logline package, which owns them; `logline.standard` reads it, except
+  `shared_fields`, which no module reads.
 - Whether the log points, levels and single errors are right is judged by a scheduled audit.
 
 ### Where to log
@@ -683,8 +684,15 @@ from a closed set.
 | `status` | integer | the HTTP status of an outbound call, or the status the client got for a WebSocket upgrade the app did not accept |
 | `close_code` | integer | the close code of a WebSocket session, from the closed set the protocol defines |
 | `sub` | string | the person; never `subject_id` or `user_id` |
+| `ip` | string, `null` for none | the client address ([The client address](#the-client-address)) |
 | `<entity>_id` | string | a durable id |
 | `<noun>_count`, `_bytes`, `_tokens`, `_ms` | number | the unit is in the name |
+
+`shared_fields` in `src/logline/standard.json` holds each field's class: an object keyed by field name, each entry an
+object whose `class` is one value of a closed set. A field has exactly one class. The set holds `person`, a field
+whose value identifies or locates a person; `sub` and `ip` are `person`. `person` wins over any class a later
+addition brings, so a field that is `person` stays `person`. A reader that must refuse every field naming a person
+refuses every name whose `class` is `person`.
 
 ### Levels
 
@@ -955,6 +963,10 @@ to the trace it gives a thread pool's work or to `configure`'s policy touches ho
 minor release with a **Breaking** note in the [release pages](https://github.com/overnightworks/logline/releases),
 because hosts pin a tag and take it deliberately. The public modules are `logline`, `logline.check`, `logline.testing` and `logline.trace`; a public name is one that a
 public module's `__all__` lists, and everything else may change in any release.
+
+`src/logline/standard.json`, with its path, keys and entries, is public too, since readers outside the package read it at
+a pinned tag. Adding a key, an entry, an attribute or a class is a minor release. Removing, renaming or moving one, or
+changing what one means, is a minor release with a **Breaking** note, as a change to the record is.
 
 ## Development
 

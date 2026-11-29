@@ -28,6 +28,7 @@ from tests.support.apps import (
 )
 from tests.support.lines import Line, json_lines, lines_of, session_lines
 from tests.support.serving import serve
+from tests.support.standard import assert_carried_only_under_person_fields
 
 _CLIENT_CLOSE_CODE = 4001
 _UVICORN_LOGGER = "uvicorn.error"
@@ -122,9 +123,10 @@ _SESSIONS = [
 # stays; the others run in the app task, where the session line replaces it.
 _REFUSAL_EVENT = "websocket_upgrade.refused"
 _UNCODED_EVENTS = {"connection open", "websocket_handshake.failed", "uvicorn.unknown_record"}
+_SINGLE_IMPLEMENTATION = "websockets-sansio"
 _IMPLEMENTATIONS = [
     pytest.param(
-        "websockets-sansio",
+        _SINGLE_IMPLEMENTATION,
         {*_UNCODED_EVENTS, _REFUSAL_EVENT},
         id="sansio",
     ),
@@ -179,6 +181,17 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     assert not absent_events & {str(event) for event in server_events}
 
 
+def test_a_websocket_session_line_carries_the_sub_and_the_client_address_only_under_person_fields(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure("socket-service")
+
+    _serve_sessions([_OK_BY_SERVER], _SINGLE_IMPLEMENTATION, concurrently=False)
+
+    (line,) = session_lines(json_lines(capsys.readouterr().out))
+    assert_carried_only_under_person_fields(line, SUB, HOST_CLIENT_IP)
+
+
 @pytest.mark.parametrize("implementation", _IMPLEMENTATION_NAMES)
 @pytest.mark.parametrize("session", _SESSIONS)
 def test_every_line_of_a_websocket_session_carries_the_sessions_trace_id(
@@ -206,7 +219,7 @@ def test_concurrent_sessions_each_write_their_own_line(
     configure("socket-service")
 
     _serve_sessions(
-        [_DENIED, _NOT_ANSWERED, _OK_BY_SERVER] * 2, "websockets-sansio", concurrently=True
+        [_DENIED, _NOT_ANSWERED, _OK_BY_SERVER] * 2, _SINGLE_IMPLEMENTATION, concurrently=True
     )
 
     lines = json_lines(capsys.readouterr().out)

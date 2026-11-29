@@ -16,7 +16,7 @@
 - FastAPI, uvicorn, websockets and every third-party HTTP client are test dependencies only. logline imports no web framework or server, and imports an HTTP client only in the one module that carries the trace on outgoing requests, a third-party one only where it is installed; `.importlinter` enforces this.
 - Runtime behaviour is proven by driving a real FastAPI app through the middleware under a real `uvicorn.Server`, and the non-ASGI writer `RequestLine` through a real standard-library `ThreadingHTTPServer` in a thread, and reading stdout, with only the clock and randomness faked; pure logic, such as `logline.check`, by unit tests. Branch coverage stays 100 %.
 - The trace id has one owner, OpenTelemetry's context through `logline.trace`; no module keeps a second copy.
-- The public modules are `logline`, `logline.check`, `logline.testing` and `logline.trace`; a name is public when a public module's `__all__` lists it, and every other module declares `__all__: list[str] = []`. A pull request that changes a public name states its **Breaking** line and the hosts' migration or "No migration".
+- The public modules are `logline`, `logline.check`, `logline.testing` and `logline.trace`; a name is public when a public module's `__all__` lists it, and every other module declares `__all__: list[str] = []`. A pull request that changes a public name states its **Breaking** line and the hosts' migration or "No migration". The keys and entries of `src/logline/standard.json` are public too: a pull request that removes, renames or changes the meaning of one states its **Breaking** line and its readers' migration.
 
 ## Owners
 

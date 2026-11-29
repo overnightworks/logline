@@ -26,5 +26,9 @@
     "structlog.configure",
     "structlog.configure_once"
   ],
-  "own_setup_assignments": ["sys.excepthook", "threading.excepthook", "sys.unraisablehook"]
+  "own_setup_assignments": ["sys.excepthook", "threading.excepthook", "sys.unraisablehook"],
+  "shared_fields": {
+    "ip": { "class": "person" },
+    "sub": { "class": "person" }
+  }
 }
