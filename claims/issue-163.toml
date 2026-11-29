@@ -1,0 +1,8 @@
+claim_id = "f11aaea7980b419fa3ca295f5d3cfa5d"
+agent = "Claude cdceafb3-d25c-480e-a4fe-fadbc18d1b36"
+role = "builder"
+base = "54e170a8b07110c2f04724f66e7305087ab6ed8f"
+branch = "claude/issue-163-standard-json-gives-the-shared-fields-su"
+scope = ["AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "src/logline/standard.json", "tests/support/standard.py", "tests/test_request_line.py", "tests/test_request_line_threaded.py", "tests/test_websocket_lines.py"]
+opened_commit = "5e54e50efe16f5f10761d2f1e761ee96e9323c92"
+whole_reason = "One public data entry, the tests that tie each writer to it and the documents that declare it public; split, the entry exists without its proof or its public status."
