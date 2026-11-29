@@ -434,7 +434,7 @@ def test_a_failed_steps_exception_reaches_the_caller_as_the_same_object(
 ) -> None:
     _, _, (answer,) = serve_requests_answered(capsys, [get(path)])
 
-    assert answer.json() == {"caught": STEP_FAILURE_MESSAGE, "same": True}
+    assert answer.json() == {"same": True}
 
 
 def test_a_cancelled_step_lets_the_cancellation_propagate(
@@ -473,7 +473,7 @@ def test_a_field_added_under_a_log_record_attribute_name_raises_out_of_the_block
 ) -> None:
     _, _, (answer,) = serve_requests_answered(capsys, [get("/step/add-reserved")])
 
-    assert STEP.reserved_field in str(answer.json()["caught"])
+    assert answer.json() == {"names_field": True}
 
 
 def test_a_step_counts_from_its_construction_not_from_the_block(
@@ -516,7 +516,7 @@ def test_a_step_given_a_start_in_the_future_raises_and_writes_no_line(
 ) -> None:
     _, lines, (answer,) = serve_requests_answered(capsys, [get("/step/started-in-the-future")])
 
-    assert "started_at" in str(answer.json()["caught"])
+    assert answer.json() == {"names_field": True}
     assert lines_of(lines, STEP_LOGGER) == []
 
 
