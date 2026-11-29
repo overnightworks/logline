@@ -246,35 +246,39 @@ def test_the_ip_is_the_asgi_client_until_the_host_sets_it(
     assert set_by_host["ip"] == HOST_CLIENT_IP
 
 
-def test_behind_a_trusted_proxy_the_ip_is_the_forwarded_client(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    config = uvicorn.Config(
+_FORWARDED_CLIENT = "203.0.113.9"
+
+
+def _behind_a_trusted_proxy() -> uvicorn.Config:
+    return uvicorn.Config(
         build_app(), log_config=None, proxy_headers=True, forwarded_allow_ips="127.0.0.1"
     )
 
+
+def test_behind_a_trusted_proxy_the_ip_is_the_forwarded_client(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     _, lines = serve_requests(
-        capsys, [get("/items/1", **{"x-forwarded-for": "203.0.113.9"})], config=config
+        capsys,
+        [get("/items/1", **{"x-forwarded-for": _FORWARDED_CLIENT})],
+        config=_behind_a_trusted_proxy(),
     )
 
     (line,) = request_lines(lines)
-    assert line["ip"] == "203.0.113.9"
+    assert line["ip"] == _FORWARDED_CLIENT
 
 
 def test_the_sub_and_the_client_address_stand_only_under_person_fields_of_the_line(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    forwarded_client = "203.0.113.9"
-    config = uvicorn.Config(
-        build_app(), log_config=None, proxy_headers=True, forwarded_allow_ips="127.0.0.1"
-    )
-
     _, lines = serve_requests(
-        capsys, [get("/async-sub", **{"x-forwarded-for": forwarded_client})], config=config
+        capsys,
+        [get("/async-sub", **{"x-forwarded-for": _FORWARDED_CLIENT})],
+        config=_behind_a_trusted_proxy(),
     )
 
     (line,) = request_lines(lines)
-    assert_carried_only_under_person_fields(line, SUB, forwarded_client)
+    assert_carried_only_under_person_fields(line, SUB, _FORWARDED_CLIENT)
 
 
 def test_no_credential_header_query_or_body_reaches_any_line(
