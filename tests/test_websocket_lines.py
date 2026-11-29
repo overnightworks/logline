@@ -28,6 +28,7 @@ from tests.support.apps import (
 )
 from tests.support.lines import Line, json_lines, lines_of, session_lines
 from tests.support.serving import serve
+from tests.support.standard import assert_carried_only_under_person_fields
 
 _CLIENT_CLOSE_CODE = 4001
 _UVICORN_LOGGER = "uvicorn.error"
@@ -177,6 +178,18 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     assert not [line for line in lines if str(line["event"]).startswith("request.")]
     server_events = {line["event"] for line in lines_of(lines, _UVICORN_LOGGER)}
     assert not absent_events & {str(event) for event in server_events}
+
+
+@pytest.mark.parametrize("implementation", _IMPLEMENTATION_NAMES)
+def test_a_websocket_session_line_carries_the_sub_and_the_client_address_only_under_person_fields(
+    capsys: pytest.CaptureFixture[str], implementation: str
+) -> None:
+    configure("socket-service")
+
+    _serve_sessions([_OK_BY_SERVER], implementation, concurrently=False)
+
+    (line,) = session_lines(json_lines(capsys.readouterr().out))
+    assert_carried_only_under_person_fields(line, SUB, HOST_CLIENT_IP)
 
 
 @pytest.mark.parametrize("implementation", _IMPLEMENTATION_NAMES)

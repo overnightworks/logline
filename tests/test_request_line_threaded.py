@@ -6,6 +6,7 @@ from tests.support.apps import HOST_CLIENT_IP, HOST_ROUTE, SUB
 from tests.support.incoming_trace import INCOMING_SPAN_ID, INCOMING_TRACE_ID, INCOMING_TRACEPARENT
 from tests.support.lines import lines_of, request_lines
 from tests.support.serving import Call, get
+from tests.support.standard import assert_carried_only_under_person_fields
 from tests.support.threaded_host import (
     CANCELLED_PATH,
     ENDED_EARLY_PATH,
@@ -70,6 +71,15 @@ def test_a_threaded_host_reports_no_sub_or_route_and_the_client_address_until_it
         HOST_CLIENT_IP,
         HOST_ROUTE,
     )
+
+
+def test_a_threaded_host_writes_the_sub_and_the_client_address_only_under_person_fields(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, lines = serve_threaded_requests(capsys, [get(IDENTITY_PATH)])
+
+    (line,) = request_lines(lines)
+    assert_carried_only_under_person_fields(line, SUB, HOST_CLIENT_IP)
 
 
 def test_a_threaded_host_continues_the_incoming_trace_on_every_line_of_the_request(

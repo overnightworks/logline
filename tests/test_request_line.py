@@ -37,6 +37,7 @@ from tests.support.apps import (
 )
 from tests.support.lines import json_lines, lines_of, request_lines
 from tests.support.serving import Call, get, serve_requests
+from tests.support.standard import assert_carried_only_under_person_fields
 
 # Twelve digits: the timestamps, process ids and trace ids in the output cannot hold them by chance.
 _UNGUESSABLE_ID = "918273645012"
@@ -258,6 +259,22 @@ def test_behind_a_trusted_proxy_the_ip_is_the_forwarded_client(
 
     (line,) = request_lines(lines)
     assert line["ip"] == "203.0.113.9"
+
+
+def test_the_sub_and_the_client_address_stand_only_under_person_fields_of_the_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    forwarded_client = "203.0.113.9"
+    config = uvicorn.Config(
+        build_app(), log_config=None, proxy_headers=True, forwarded_allow_ips="127.0.0.1"
+    )
+
+    _, lines = serve_requests(
+        capsys, [get("/async-sub", **{"x-forwarded-for": forwarded_client})], config=config
+    )
+
+    (line,) = request_lines(lines)
+    assert_carried_only_under_person_fields(line, SUB, forwarded_client)
 
 
 def test_no_credential_header_query_or_body_reaches_any_line(
