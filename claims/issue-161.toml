@@ -1,0 +1,7 @@
+claim_id = "8f567432aace4c60a6585c0675bc2a74"
+agent = "Claude cdceafb3-d25c-480e-a4fe-fadbc18d1b36"
+role = "builder"
+base = "c817d504c4140c078cfc53e2dcf8c6d175544055"
+branch = "claude/issue-161-the-step-test-routes-answer-without-exce"
+scope = ["tests/support/step_routes.py", "tests/test_step.py"]
+opened_commit = "8c083733dd749a9f93fe1f98f360da44674f09b8"
