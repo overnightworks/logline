@@ -1,0 +1,8 @@
+claim_id = "412c3d77fc3d42858e3626d0087d2680"
+agent = "Claude 982643a1-46b6-43a1-bd7a-1883714fb82b"
+role = "builder"
+base = "ea8660e216506ba34bfb6eeb392bf5fae4e300f6"
+branch = "claude/issue-166-logline-pins-quality-v0-30-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "pyproject.toml", "quality/baseline.toml"]
+opened_commit = "2c98638b992b3d45637bf8c051c533ef9df4b3d5"
+whole_reason = "The pin and the findings it turns red move together, or quality check stays red."
