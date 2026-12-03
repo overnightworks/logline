@@ -68,6 +68,7 @@ jobs:
         run: uv venv --python 3.14
 
       - name: Install the lowest declared versions
+        # runtime-install: lowest-direct resolves the declared dependency floors on purpose, so this job has no lockfile
         run: uv pip install --resolution lowest-direct -e . --group dev # NOSONAR(S8541,S8544) the project builds itself from this checkout and lowest-direct resolves the declared floors on purpose so it has no lock
 
       - name: Tests
@@ -80,7 +81,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: overnightworks/quality/.github/workflows/gate.yml@e05e126f29f36bf68b8bfeffdc12278326160d98 # v0.26.0
+    uses: overnightworks/quality/.github/workflows/gate.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
     with:
       coverage-artifact: coverage
     secrets:
