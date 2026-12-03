@@ -80,7 +80,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: overnightworks/quality/.github/workflows/gate.yml@e05e126f29f36bf68b8bfeffdc12278326160d98 # v0.26.0
+    uses: overnightworks/quality/.github/workflows/gate.yml@9cc46a35d4fa874e96d0fc45e5c4871e06e093ec # v0.27.0
     with:
       coverage-artifact: coverage
     secrets:
