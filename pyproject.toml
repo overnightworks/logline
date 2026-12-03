@@ -68,7 +68,7 @@ select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--import-mode=importlib"
+addopts = "--import-mode=importlib --durations=0 --durations-min=1"
 pythonpath = ["."]
 
 [tool.coverage.run]
