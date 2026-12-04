@@ -1,0 +1,7 @@
+claim_id = "d1cbb36c59974c0d8ed5eb741e9db799"
+agent = "Claude ed9e0436-ccc3-4cfa-8b78-c250f586575c"
+role = "builder"
+base = "fd24d09dab08d732e710a70d24c37f85f447eb47"
+branch = "claude/issue-175-logline-pins-quality-v0-32-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml"]
+opened_commit = "019b13e2f609c229de032c853c856b47940c9cba"
