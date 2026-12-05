@@ -129,28 +129,20 @@ class LogStream:
         *,
         logger: str | None = None,
         count: int = 1,
-        timeout: float = 5.0,
     ) -> list[LogLine]:
-        """Wait asynchronously until `count` matching lines arrive, or raise `TimeoutError`."""
+        """Wait asynchronously until `count` matching lines arrive; bound with `asyncio.timeout`."""
         loop = asyncio.get_running_loop()
         arrived = asyncio.Event()
         waiter = (loop, arrived)
         with self._condition:
             self._waiters.add(waiter)
         try:
-            async with asyncio.timeout(timeout):
-                while True:
-                    arrived.clear()
-                    matched = self.events(event, logger=logger)
-                    if len(matched) >= count:
-                        return matched
-                    await arrived.wait()
-        except TimeoutError:
-            matched = self.events(event, logger=logger)
-            raise TimeoutError(
-                f"Timed out waiting for {count} {event!r} line(s) "
-                f"(logger={logger!r}); saw {len(matched)}"
-            ) from None
+            while True:
+                arrived.clear()
+                matched = self.events(event, logger=logger)
+                if len(matched) >= count:
+                    return matched
+                await arrived.wait()
         finally:
             with self._condition:
                 self._waiters.discard(waiter)
@@ -178,7 +170,7 @@ class _StreamSink:
         return len(text)
 
     def flush(self) -> None:
-        pass
+        """Required by `logging.StreamHandler`; writes are appended immediately."""
 
 
 @dataclass(frozen=True, slots=True)

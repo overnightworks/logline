@@ -353,23 +353,24 @@ def test_await_for_returns_immediately_wakes_from_thread_and_times_out() -> None
     async def exercise() -> None:
         with captured("wait-async") as logs:
             logging.getLogger("app.b").info("async.tick")
-            assert len(await logs.await_for("async.tick", count=1, timeout=1.0)) == 1
+            async with asyncio.timeout(1.0):
+                assert len(await logs.await_for("async.tick", count=1)) == 1
 
             def emit_from_thread() -> None:
                 logging.getLogger("app.b").info("async.tick")
 
-            waiter = asyncio.create_task(
-                logs.await_for("async.tick", logger="app.b", count=2, timeout=2.0)
-            )
+            waiter = asyncio.create_task(logs.await_for("async.tick", logger="app.b", count=2))
             await asyncio.sleep(0)
             thread = threading.Thread(target=emit_from_thread)
             thread.start()
-            matched = await waiter
+            async with asyncio.timeout(2.0):
+                matched = await waiter
             thread.join()
             assert len(matched) == 2
 
-            with pytest.raises(TimeoutError, match="missing.event"):
-                await logs.await_for("missing.event", logger="app.b", count=1, timeout=0.01)
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(0.01):
+                    await logs.await_for("missing.event", logger="app.b", count=1)
 
     asyncio.run(exercise())
 
