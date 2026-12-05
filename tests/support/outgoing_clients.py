@@ -20,6 +20,7 @@ import boto3
 import botocore.session
 import httpx
 import httpx2
+import pytest
 import urllib3
 import websockets.asyncio.client
 import websockets.sync.client
@@ -88,15 +89,15 @@ def _handler_recording(server: EchoServer) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-@contextmanager
-def echo_server() -> Iterator[EchoServer]:
-    """Serve with a real `ThreadingHTTPServer` in a thread; every request is recorded."""
-    echo = EchoServer(url="")
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _handler_recording(echo))
+@pytest.fixture
+def echo() -> Iterator[EchoServer]:
+    """A real `EchoServer`: a server that records the headers of every request it gets."""
+    recorder = EchoServer(url="")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _handler_recording(recorder))
     server.daemon_threads = True
-    echo.url = f"http://127.0.0.1:{server.server_port}"
+    recorder.url = f"http://127.0.0.1:{server.server_port}"
     with serving_in_a_thread(server):
-        yield echo
+        yield recorder
 
 
 def _with_http_client(url: str, headers: Headers) -> None:

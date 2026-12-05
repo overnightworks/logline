@@ -5,7 +5,6 @@ import threading
 import warnings
 from collections.abc import Iterator
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 import pytest
 import structlog
@@ -17,14 +16,11 @@ from logline import asyncio_records
 from logline.outgoing_trace import is_enabled, set_enabled
 from logline.testing import LoggerState
 
-if TYPE_CHECKING:
-    from tests.support.outgoing_clients import EchoServer
-
 pytest.register_assert_rewrite("tests.support")
 
 # Imported after the rewrite is registered, so the helpers' asserts are rewritten.
 all_loggers = importlib.import_module("tests.support.loggers").all_loggers
-echo_server = importlib.import_module("tests.support.outgoing_clients").echo_server
+echo = importlib.import_module("tests.support.outgoing_clients").echo
 
 
 @pytest.fixture(autouse=True)
@@ -62,10 +58,3 @@ def host_with_otel_propagators_none(monkeypatch: pytest.MonkeyPatch) -> None:
     """Give the test the environment and propagator of a host that set `OTEL_PROPAGATORS=none`."""
     monkeypatch.setenv("OTEL_PROPAGATORS", "none")
     set_global_textmap(CompositePropagator([]))
-
-
-@pytest.fixture
-def echo() -> Iterator[EchoServer]:
-    """A real `EchoServer`: a server that records the headers of every request it gets."""
-    with echo_server() as server:
-        yield server
