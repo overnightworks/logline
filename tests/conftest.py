@@ -1,3 +1,4 @@
+import importlib
 import logging
 import sys
 import threading
@@ -17,8 +18,9 @@ from logline.testing import LoggerState
 
 pytest.register_assert_rewrite("tests.support")
 
-from tests.support.loggers import all_loggers  # noqa: E402 - after the rewrite
-from tests.support.outgoing_clients import EchoServer, echo_server  # noqa: E402 - after the rewrite
+# Imported after the rewrite is registered, so the helpers' asserts are rewritten.
+all_loggers = importlib.import_module("tests.support.loggers").all_loggers
+echo = importlib.import_module("tests.support.outgoing_clients").echo
 
 
 @pytest.fixture(autouse=True)
@@ -56,10 +58,3 @@ def host_with_otel_propagators_none(monkeypatch: pytest.MonkeyPatch) -> None:
     """Give the test the environment and propagator of a host that set `OTEL_PROPAGATORS=none`."""
     monkeypatch.setenv("OTEL_PROPAGATORS", "none")
     set_global_textmap(CompositePropagator([]))
-
-
-@pytest.fixture
-def echo() -> Iterator[EchoServer]:
-    """A real `EchoServer`: a server that records the headers of every request it gets."""
-    with echo_server() as server:
-        yield server
