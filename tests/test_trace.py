@@ -448,10 +448,13 @@ def test_a_request_line_that_raises_does_not_stack_its_trace_onto_a_later_reques
     configure("trace-service")
     logger = structlog.get_logger("tests.request_line_leak")
 
+    def failing_request() -> None:
+        with RequestLine("GET", [("traceparent", INCOMING_TRACEPARENT)]):
+            raise RuntimeError("request failed")
+
     def run() -> None:
         with pytest.raises(RuntimeError):
-            with RequestLine("GET", [("traceparent", INCOMING_TRACEPARENT)]):
-                raise RuntimeError("request failed")
+            failing_request()
         logger.info("between.requests")
         with RequestLine("GET", []) as line:
             line.set_status(200)
