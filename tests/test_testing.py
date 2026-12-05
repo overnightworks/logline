@@ -1,9 +1,14 @@
+import ast
+import asyncio
 import contextlib
 import http.client
 import logging
+import sys
+import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 import httpx2
@@ -13,11 +18,12 @@ from opentelemetry.propagate import get_global_textmap, set_global_textmap
 from opentelemetry.propagators.composite import CompositePropagator
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
-from logline import configure
-from logline.testing import configured
+import logline.testing as testing_module
+from logline import REQUEST_EVENT, WEBSOCKET_EVENT, RequestLine, configure
+from logline.request import REQUEST_LOGGER_NAME
+from logline.testing import LogLine, LogStream, captured, configured, parse_lines
 from logline.trace import current_trace_id
 from tests.support.incoming_trace import INCOMING_TRACE_ID
-from tests.support.lines import json_lines
 from tests.support.loggers import logger_settings
 from tests.support.outgoing_clients import CLIENTS, TRACEPARENT, EchoServer, inside_a_request
 
@@ -53,7 +59,7 @@ def test_lines_inside_the_block_are_json(capsys: pytest.CaptureFixture[str]) -> 
     with configured("inside"):
         logging.getLogger("some_library").warning("a line")
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_lines(capsys.readouterr().out)
     assert (line["service"], line["event"]) == ("inside", "a line")
 
 
@@ -107,7 +113,7 @@ def test_blocks_in_a_row_each_restore_and_no_handler_accumulates(
         logging.getLogger("some_library").warning("in the second")
 
     assert _seen() == before
-    assert [line["event"] for line in json_lines(capsys.readouterr().out)] == [
+    assert [line["event"] for line in parse_lines(capsys.readouterr().out)] == [
         "in the first",
         "in the second",
     ]
@@ -121,7 +127,7 @@ def test_a_block_inside_a_process_configured_earlier_restores_that_configuration
         logging.getLogger("some_library").warning("inner line")
     logging.getLogger("some_library").warning("outer line")
 
-    services = {line["event"]: line["service"] for line in json_lines(capsys.readouterr().out)}
+    services = {line["event"]: line["service"] for line in parse_lines(capsys.readouterr().out)}
     assert services == {"inner line": "inner", "outer line": "outer"}
 
 
@@ -201,3 +207,186 @@ def test_a_wrapper_put_on_a_patched_method_after_configure_survives_the_block(
 
     assert getattr(client_class, method) is wrapper
     assert (len(wrapped_calls), TRACEPARENT in echo.last) == (1, False)
+
+
+def test_testing_module_imports_no_test_framework() -> None:
+    assert testing_module.__file__ is not None
+    module = Path(testing_module.__file__).read_text(encoding="utf-8")
+    imported: set[str] = set()
+    for node in ast.walk(ast.parse(module)):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            imported.add(node.module.split(".")[0])
+    allowed = (set(sys.stdlib_module_names) - {"unittest"}) | {
+        "logline",
+        "structlog",
+        "opentelemetry",
+    }
+    assert imported <= allowed
+
+
+def test_parse_lines_skips_blank_lines_and_preserves_order() -> None:
+    text = '\n  \n{"event": "first", "n": 1}\n\n{"event": "second", "n": 2}\n   \n'
+    parsed: list[LogLine] = parse_lines(text)
+    assert parsed == [{"event": "first", "n": 1}, {"event": "second", "n": 2}]
+    assert parse_lines("") == []
+
+
+@pytest.mark.parametrize(
+    "bad_text",
+    [
+        pytest.param("not json\n", id="plain-text"),
+        pytest.param('{"event": "unclosed"\n', id="broken-json"),
+        pytest.param("[1, 2, 3]\n", id="json-array"),
+        pytest.param("42\n", id="json-number"),
+        pytest.param('"hello"\n', id="json-string"),
+        pytest.param("null\n", id="json-null"),
+    ],
+)
+def test_parse_lines_strict_raises_on_invalid_or_non_object_line(bad_text: str) -> None:
+    with pytest.raises(ValueError):
+        parse_lines(bad_text)
+
+
+def test_parse_lines_non_strict_filters_mixed_output_and_still_rejects_broken_json() -> None:
+    mixed = (
+        "Traceback (most recent call last):\n"
+        '  File "app.py", line 1, in <module>\n'
+        '{"event": "job.started", "logger": "app"}\n'
+        "RuntimeError: boom\n"
+        '{"event": "job.failed", "logger": "app"}\n'
+    )
+    assert parse_lines(mixed, strict=False) == [
+        {"event": "job.started", "logger": "app"},
+        {"event": "job.failed", "logger": "app"},
+    ]
+    with pytest.raises(ValueError):
+        parse_lines('plain line\n{"broken": \n', strict=False)
+
+
+def test_captured_records_lines_without_touching_stdout_and_restores_state(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    before = _seen()
+    with captured("captured-service") as logs:
+        logging.getLogger("app.worker").info("work.done")
+        structlog.get_logger("app.api").warning("rate.limited", retries=2)
+        logging.getLogger("app.worker").warning("rate.limited")
+
+    assert _seen() == before
+    assert capsys.readouterr().out == ""
+    assert len(logs.text().splitlines()) == 3
+    assert [line["event"] for line in logs.all()] == [
+        "work.done",
+        "rate.limited",
+        "rate.limited",
+    ]
+    assert [line["logger"] for line in logs.events("rate.limited")] == ["app.api", "app.worker"]
+    assert logs.events("rate.limited", logger="app.api")[0]["retries"] == 2
+    assert [line["event"] for line in logs.of_logger("app.worker")] == [
+        "work.done",
+        "rate.limited",
+    ]
+
+
+def test_captured_level_overrides_env_and_validates_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LOG_LEVEL", "error")
+    with captured("debug-service", level="debug") as debug_logs:
+        logging.getLogger("app.debug").debug("detail.seen")
+    assert [line["event"] for line in debug_logs.all()] == ["detail.seen"]
+
+    with captured("error-service", level=logging.ERROR) as error_logs:
+        logging.getLogger("app.quiet").warning("hidden.warning")
+        logging.getLogger("httpx").warning("hidden.client")
+        logging.getLogger("app.quiet").error("visible.error")
+    assert [line["event"] for line in error_logs.all()] == ["visible.error"]
+
+    before = _seen()
+    with pytest.raises(ValueError, match="level is 'nope'"), captured("bad-level", level="nope"):
+        pass
+    assert _seen() == before
+
+
+def test_captured_request_lines_and_session_lines() -> None:
+    with captured("edge") as logs:
+        with RequestLine("GET", [], ip="127.0.0.1") as request:
+            request.set_status(200)
+        structlog.get_logger(REQUEST_LOGGER_NAME).info(WEBSOCKET_EVENT, outcome="ok")
+        logging.getLogger("app.other").info(REQUEST_EVENT)
+
+    (http_line,) = logs.request_lines()
+    (ws_line,) = logs.session_lines()
+    assert (http_line["event"], http_line["logger"], http_line["status"]) == (
+        REQUEST_EVENT,
+        REQUEST_LOGGER_NAME,
+        200,
+    )
+    assert (ws_line["event"], ws_line["logger"], ws_line["outcome"]) == (
+        WEBSOCKET_EVENT,
+        REQUEST_LOGGER_NAME,
+        "ok",
+    )
+
+
+def test_wait_for_returns_immediately_wakes_on_thread_and_times_out() -> None:
+    with captured("wait-sync") as logs:
+        logging.getLogger("app.a").info("tick.logged")
+        assert len(logs.wait_for("tick.logged", logger="app.a", count=1, timeout=1.0)) == 1
+
+        def emit_later() -> None:
+            logging.getLogger("app.a").info("tick.logged")
+
+        thread = threading.Thread(target=emit_later)
+        thread.start()
+        matched = logs.wait_for("tick.logged", logger="app.a", count=2, timeout=2.0)
+        thread.join()
+        assert len(matched) == 2
+
+        with pytest.raises(TimeoutError, match="never.arrives"):
+            logs.wait_for("never.arrives", count=1, timeout=0.01)
+
+
+def test_await_for_returns_immediately_wakes_from_thread_and_times_out() -> None:
+    async def exercise() -> None:
+        with captured("wait-async") as logs:
+            logging.getLogger("app.b").info("async.tick")
+            assert len(await logs.await_for("async.tick", count=1, timeout=1.0)) == 1
+
+            def emit_from_thread() -> None:
+                logging.getLogger("app.b").info("async.tick")
+
+            waiter = asyncio.create_task(
+                logs.await_for("async.tick", logger="app.b", count=2, timeout=2.0)
+            )
+            await asyncio.sleep(0)
+            thread = threading.Thread(target=emit_from_thread)
+            thread.start()
+            matched = await waiter
+            thread.join()
+            assert len(matched) == 2
+
+            with pytest.raises(TimeoutError, match="missing.event"):
+                await logs.await_for("missing.event", logger="app.b", count=1, timeout=0.01)
+
+    asyncio.run(exercise())
+
+
+def test_assert_no_secret_checks_prefix_and_fails_without_echoing_secret() -> None:
+    secret = "s3cr3t-token-9988"
+    with captured("secrets") as logs:
+        structlog.get_logger("other.lib").info("other.logged", detail=secret)
+        structlog.get_logger("app.core").info("safe.logged", item_id=7)
+
+    logs.assert_no_secret(secret, logger_prefix="app.")
+    with pytest.raises(AssertionError) as failure:
+        logs.assert_no_secret(secret)
+    message = str(failure.value)
+    assert "other.lib" in message
+    assert "other.logged" in message
+    assert secret not in message
+
+    empty = LogStream('{"event": "clean"}\n')
+    empty.assert_no_secret(secret)

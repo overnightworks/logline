@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 
 from logline.standard import BASE_KEYS
-from logline.testing import configured
+from logline.testing import LogLine, LogStream, configured
 from tests.support.failing_process import SECRET, Leaky
-from tests.support.lines import Line, json_lines, outside_the_traceback
 from tests.support.outgoing_clients import inside_a_request
+from tests.support.standard import outside_the_traceback
 
 _REPOSITORY = Path(__file__).parents[1]
 
@@ -26,8 +26,8 @@ def _run_failing_process(failure: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _the_line_of(output: str, event: str) -> Line:
-    (line,) = [line for line in json_lines(output) if line["event"] == event]
+def _the_line_of(output: str, event: str) -> LogLine:
+    (line,) = LogStream(output).events(event)
     return line
 
 

@@ -10,8 +10,8 @@ import pytest
 import uvicorn
 
 from logline import configure
+from logline.testing import LogStream
 from tests.support.apps import build_app
-from tests.support.lines import Line, json_lines
 
 HTTP_IMPLEMENTATIONS = ["h11", "httptools"]
 # The implementations a test means by name, never by uvicorn's default `ws="auto"`, which
@@ -108,7 +108,7 @@ def serve_requests_answered(
     calls: list[Call],
     *,
     config: uvicorn.Config | None = None,
-) -> tuple[str, list[Line], list[httpx.Response]]:
+) -> tuple[str, LogStream, list[httpx.Response]]:
     """Serve the app, make `calls` one after another, return stdout, its lines and the answers."""
     configure("request-service")
     answers: list[httpx.Response] = []
@@ -124,7 +124,7 @@ def serve_requests_answered(
 
     serve(config or uvicorn.Config(build_app(), log_config=None), exercise)
     output = capsys.readouterr().out
-    return output, json_lines(output), answers
+    return output, LogStream(output), answers
 
 
 def serve_requests(
@@ -132,7 +132,7 @@ def serve_requests(
     calls: list[Call],
     *,
     config: uvicorn.Config | None = None,
-) -> tuple[str, list[Line]]:
+) -> tuple[str, LogStream]:
     """Serve the app, make `calls` one after another, return stdout and its parsed lines."""
-    output, lines, _ = serve_requests_answered(capsys, calls, config=config)
-    return output, lines
+    output, logs, _ = serve_requests_answered(capsys, calls, config=config)
+    return output, logs

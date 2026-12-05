@@ -16,6 +16,7 @@ from logline import (
     set_sub,
 )
 from logline.request import REQUEST_LOGGER_NAME
+from logline.testing import LogStream
 from tests.support.apps import (
     BACKGROUND_LOGGER,
     CANCELLED_PATH,
@@ -35,7 +36,6 @@ from tests.support.apps import (
     UNAVAILABLE_PATH,
     build_app,
 )
-from tests.support.lines import json_lines, lines_of, request_lines
 from tests.support.serving import Call, get, serve_requests
 from tests.support.standard import assert_carried_only_under_person_fields
 
@@ -58,7 +58,7 @@ def test_the_method_of_a_line_is_a_standard_method_or_other(
 ) -> None:
     _, lines = serve_requests(capsys, [Call(PLAIN_ROUTE, method=sent)])
 
-    assert request_lines(lines)[0]["method"] == logged
+    assert lines.request_lines()[0]["method"] == logged
 
 
 @pytest.mark.parametrize(
@@ -93,7 +93,7 @@ def test_the_route_of_a_line_is_the_template_the_framework_or_host_left_and_neve
         config=uvicorn.Config(build_app(static_directory=tmp_path), log_config=None),
     )
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert line["event"] == REQUEST_EVENT
     assert line["method"] == "GET"
     assert (line["route"], line["status"]) == (route, status)
@@ -114,7 +114,7 @@ def test_a_route_set_in_an_endpoint_reaches_the_line(
 
     _, lines = serve_requests(capsys, [get(endpoint)], config=uvicorn.Config(app, log_config=None))
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert line["route"] == HOST_ROUTE
 
 
@@ -123,10 +123,10 @@ def test_a_request_whose_endpoint_raised_logs_500_and_a_traceback_without_its_lo
 ) -> None:
     output, lines = serve_requests(capsys, [get("/boom", **{"x-secret": "secret-in-a-local"})])
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert line["route"] == "/boom"
     assert line["status"] == 500
-    (failure,) = [line for line in lines_of(lines, "uvicorn.error") if line["level"] == "error"]
+    (failure,) = [line for line in lines.of_logger("uvicorn.error") if line["level"] == "error"]
     assert "RuntimeError: boom after reading 17 characters" in str(failure["exception"])
     assert "secret-in-a-local" not in output
 
@@ -147,7 +147,7 @@ def test_the_request_line_names_how_the_request_ended(
 ) -> None:
     _, lines = serve_requests(capsys, [get(path, **{"x-secret": "value"})])
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert (line["status"], line["outcome"]) == (status, outcome.value)
 
 
@@ -157,9 +157,9 @@ def test_an_endpoint_raising_from_a_cause_logs_both_types_and_messages_in_one_te
 ) -> None:
     _, lines = serve_requests(capsys, [get(path)])
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert line["status"] == 500
-    (failure,) = [line for line in lines_of(lines, "uvicorn.error") if line["level"] == "error"]
+    (failure,) = [line for line in lines.of_logger("uvicorn.error") if line["level"] == "error"]
     text = str(failure["exception"])
     assert f"KeyError: {CHAIN_CAUSE_MESSAGE!r}" in text
     assert f"ValueError: {CHAIN_MESSAGE}" in text
@@ -171,7 +171,7 @@ def test_an_endpoint_raising_an_exception_group_logs_every_member(
 ) -> None:
     _, lines = serve_requests(capsys, [get("/group")])
 
-    (failure,) = [line for line in lines_of(lines, "uvicorn.error") if line["level"] == "error"]
+    (failure,) = [line for line in lines.of_logger("uvicorn.error") if line["level"] == "error"]
     text = str(failure["exception"])
     first, second = GROUP_MEMBER_MESSAGES
     assert f"ValueError: {first}" in text
@@ -183,7 +183,7 @@ def test_the_request_line_is_written_when_the_response_ends_not_after_background
 ) -> None:
     _, lines = serve_requests(capsys, [get("/background-task")])
 
-    written = [line["logger"] for line in lines if line["logger"] in _LOGGERS_OF_THE_REQUEST]
+    written = [line["logger"] for line in lines.all() if line["logger"] in _LOGGERS_OF_THE_REQUEST]
     assert written == [REQUEST_LOGGER_NAME, BACKGROUND_LOGGER]
 
 
@@ -192,7 +192,7 @@ def test_an_exception_after_the_response_ended_leaves_the_line_the_response_wrot
 ) -> None:
     _, lines = serve_requests(capsys, [get("/background-task-raising")])
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert (line["status"], line["outcome"]) == (200, Outcome.OK.value)
 
 
@@ -201,7 +201,7 @@ def test_a_streamed_response_gets_one_line_when_its_last_chunk_is_sent(
 ) -> None:
     _, lines = serve_requests(capsys, [get("/stream")])
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert line["route"] == "/stream"
     assert line["status"] == 200
 
@@ -211,7 +211,7 @@ def test_each_request_gets_exactly_one_line(capsys: pytest.CaptureFixture[str]) 
         capsys, [get("/items/1"), get("/items/2"), get("/missing"), get("/async-sub")]
     )
 
-    assert [line["status"] for line in request_lines(lines)] == [200, 200, 404, 200]
+    assert [line["status"] for line in lines.request_lines()] == [200, 200, 404, 200]
 
 
 @pytest.mark.parametrize("below_base_http_middleware", [False, True])
@@ -223,7 +223,7 @@ def test_a_sub_set_in_an_endpoint_reaches_the_line(
 
     _, lines = serve_requests(capsys, [get(endpoint)], config=uvicorn.Config(app, log_config=None))
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert line["sub"] == SUB
 
 
@@ -232,7 +232,7 @@ def test_a_request_without_a_known_person_logs_a_null_sub(
 ) -> None:
     _, lines = serve_requests(capsys, [get("/items/1")])
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert line["sub"] is None
 
 
@@ -241,7 +241,7 @@ def test_the_ip_is_the_asgi_client_until_the_host_sets_it(
 ) -> None:
     _, lines = serve_requests(capsys, [get("/items/1"), get("/host-client-ip")])
 
-    default, set_by_host = request_lines(lines)
+    default, set_by_host = lines.request_lines()
     assert default["ip"] == "127.0.0.1"
     assert set_by_host["ip"] == HOST_CLIENT_IP
 
@@ -264,7 +264,7 @@ def test_behind_a_trusted_proxy_the_ip_is_the_forwarded_client(
         config=_behind_a_trusted_proxy(),
     )
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert line["ip"] == _FORWARDED_CLIENT
 
 
@@ -277,7 +277,7 @@ def test_the_sub_and_the_client_address_stand_only_under_person_fields_of_the_li
         config=_behind_a_trusted_proxy(),
     )
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert_carried_only_under_person_fields(line, SUB, _FORWARDED_CLIENT)
 
 
@@ -293,7 +293,7 @@ def test_no_credential_header_query_or_body_reaches_any_line(
 
     output, lines = serve_requests(capsys, [call])
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert line["route"] == "/body"
     for secret in ("secret-token", "secret-cookie", "secret-query", "secret-body"):
         assert secret not in output
@@ -321,7 +321,7 @@ def test_a_server_without_state_or_client_still_gets_a_line_with_a_null_ip(
 
     _run_http_scope(app, {"type": "http", "method": "GET", "headers": []})
 
-    (line,) = request_lines(json_lines(capsys.readouterr().out))
+    (line,) = LogStream(capsys.readouterr().out).request_lines()
     assert (line["sub"], line["ip"], line["status"], line["route"]) == (SUB, None, 204, None)
 
 
@@ -333,7 +333,7 @@ def test_an_app_that_sent_no_response_logs_500(capsys: pytest.CaptureFixture[str
 
     _run_http_scope(app, {"type": "http", "method": "GET", "headers": []})
 
-    (line,) = request_lines(json_lines(capsys.readouterr().out))
+    (line,) = LogStream(capsys.readouterr().out).request_lines()
     assert (line["status"], line["ip"]) == (500, HOST_CLIENT_IP)
 
 

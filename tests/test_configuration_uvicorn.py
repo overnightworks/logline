@@ -10,8 +10,8 @@ from websockets.asyncio.client import connect
 from logline import configure
 from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
+from logline.testing import LogStream, parse_lines
 from tests.support.apps import WEBSOCKET_GREETING, build_app
-from tests.support.lines import Line, json_lines, lines_of
 from tests.support.serving import serve
 
 _WEBSOCKET_QUERY_SECRET = "websocket-query-secret"
@@ -33,13 +33,9 @@ def test_uvicorn_and_library_lines_are_the_same_json(capsys: pytest.CaptureFixtu
 
     serve(uvicorn.Config(build_app(), log_config=None), _get_items)
 
-    lines = json_lines(capsys.readouterr().out)
-    startup = [
-        line
-        for line in lines_of(lines, LIFESPAN_LOGGER_NAME)
-        if line["event"] == "app_startup.completed"
-    ]
-    library = lines_of(lines, "some_library")
+    logs = LogStream(capsys.readouterr().out)
+    startup = logs.events("app_startup.completed", logger=LIFESPAN_LOGGER_NAME)
+    library = logs.of_logger("some_library")
     assert startup
     assert [line["event"] for line in library] == ["library says hello"]
     for line in [*startup, *library]:
@@ -75,7 +71,7 @@ def test_the_access_log_stays_silent_when_configure_runs_after_uvicorns_default_
 
     captured = capsys.readouterr()
     assert "HTTP/1.1" not in captured.out + captured.err
-    lines = json_lines(captured.out)
+    lines = parse_lines(captured.out)
     loggers = {line["logger"] for line in lines}
     assert {"uvicorn.error", "some_library", "logline.request"} <= loggers
 
@@ -89,8 +85,7 @@ def test_log_level_silences_uvicorn_lines_after_its_default_config(
 
     serve(config, _get_items)
 
-    lines = json_lines(capsys.readouterr().out)
-    assert lines_of(lines, "uvicorn.error") == []
+    assert LogStream(capsys.readouterr().out).of_logger("uvicorn.error") == []
 
 
 @pytest.mark.parametrize("websocket_implementation", ["websockets", "websockets-sansio"])
@@ -114,11 +109,11 @@ def test_no_websocket_path_query_header_or_frame_reaches_any_line(
     config = uvicorn.Config(build_app(), log_config=None, ws=websocket_implementation)
     serve(config, exercise)
 
-    lines: list[Line] = json_lines(capsys.readouterr().out)
-    assert lines_of(lines, "uvicorn.error")
+    logs = LogStream(capsys.readouterr().out)
+    assert logs.of_logger("uvicorn.error")
     # The test's client logs under its own name; the server's are the subject.
     output = "\n".join(
-        json.dumps(line) for line in lines if not str(line["logger"]).startswith("websockets")
+        json.dumps(line) for line in logs.all() if not str(line["logger"]).startswith("websockets")
     )
     for forbidden in (
         "WebSocket",
@@ -174,7 +169,7 @@ def test_a_capped_library_warning_still_appears(
 
     _serve_logging(logger_name, lambda logger: logger.warning("capped-visible"))
 
-    lines = lines_of(json_lines(capsys.readouterr().out), logger_name)
+    lines = LogStream(capsys.readouterr().out).of_logger(logger_name)
     assert [line["event"] for line in lines] == ["capped-visible"]
 
 
@@ -194,7 +189,7 @@ def test_a_piper_warning_with_spoken_text_never_appears_but_an_error_does(
 
     out = capsys.readouterr().out
     assert "spoken-secret" not in out
-    events = [line["event"] for line in lines_of(json_lines(out), "piper.voice")]
+    events = [line["event"] for line in LogStream(out).of_logger("piper.voice")]
     assert events == ["piper-failed"]
 
 
@@ -209,4 +204,4 @@ def test_a_real_httpx_call_logs_no_line_with_its_url(capsys: pytest.CaptureFixtu
 
     output = capsys.readouterr().out
     assert "client-query-secret" not in output
-    assert not lines_of(json_lines(output), "httpx")
+    assert not LogStream(output).of_logger("httpx")

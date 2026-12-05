@@ -10,7 +10,7 @@ from starlette.types import Receive, Scope, Send
 
 from logline import RequestLineMiddleware
 from logline.standard import BASE_KEYS
-from logline.testing import configured
+from logline.testing import LogLine, LogStream, configured
 from tests.support.failing_process import (
     SECRET,
     fail_a_task,
@@ -18,9 +18,9 @@ from tests.support.failing_process import (
     raise_the_failure,
 )
 from tests.support.incoming_trace import INCOMING_TRACE_ID, INCOMING_TRACEPARENT
-from tests.support.lines import Line, json_lines, lines_of, outside_the_traceback
 from tests.support.outgoing_clients import A_CALLERS_TRACEPARENT, inside_a_request
 from tests.support.serving import serve
+from tests.support.standard import outside_the_traceback
 
 _ASYNCIO_LOGGER = "asyncio"
 _ARGUMENT_TEXT = "callback-argument-text"
@@ -139,8 +139,8 @@ def _start_a_task_waiting_for_a_future(loop: asyncio.AbstractEventLoop) -> None:
     loop.create_task(wait_for_it())
 
 
-def _the_asyncio_lines(output: str) -> list[Line]:
-    return lines_of(json_lines(output), _ASYNCIO_LOGGER)
+def _the_asyncio_lines(output: str) -> list[LogLine]:
+    return LogStream(output).of_logger(_ASYNCIO_LOGGER)
 
 
 @pytest.mark.parametrize(
@@ -382,7 +382,7 @@ class _FailuresLeftBehind:
 
 def _lines_after_requests(
     capsys: pytest.CaptureFixture[str], requests: list[tuple[str, str]]
-) -> list[Line]:
+) -> list[LogLine]:
     """Serve the app behind the middleware, make each request with its `traceparent` in turn."""
 
     async def exercise(base_url: str) -> None:

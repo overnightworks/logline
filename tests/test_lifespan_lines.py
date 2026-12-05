@@ -14,8 +14,8 @@ from logline import RequestLineMiddleware, configure
 from logline.asgi import Message
 from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
+from logline.testing import LogStream, parse_lines
 from tests.support.apps import build_app
-from tests.support.lines import Line, json_lines, lines_of
 from tests.support.serving import serve
 
 _FAILURE_MESSAGE = "lifespan failure message"
@@ -80,8 +80,8 @@ def _serve_lifespan(app: App, lifespan: Literal["on", "auto"]) -> None:
         serve(uvicorn.Config(app, log_config=None, lifespan=lifespan), nothing)
 
 
-def _events(lines: list[Line], logger: str) -> list[object]:
-    return [line["event"] for line in lines_of(lines, logger)]
+def _events(logs: LogStream, logger: str) -> list[object]:
+    return [line["event"] for line in logs.of_logger(logger)]
 
 
 @pytest.mark.parametrize(
@@ -116,14 +116,14 @@ def test_a_failed_lifespan_phase_is_one_error_line_with_its_traceback(
 
     _serve_lifespan(app, "on")
 
-    lines = json_lines(capsys.readouterr().out)
-    assert _events(lines, LIFESPAN_LOGGER_NAME) == events
-    failed = lines_of(lines, LIFESPAN_LOGGER_NAME)[-1]
+    logs = LogStream(capsys.readouterr().out)
+    assert _events(logs, LIFESPAN_LOGGER_NAME) == events
+    failed = logs.of_logger(LIFESPAN_LOGGER_NAME)[-1]
     assert failed["level"] == "error"
     assert failed["error_type"] == "RuntimeError"
     assert str(failed["exception"]).startswith("Traceback (most recent call last):")
     assert failed.keys() <= {*BASE_KEYS, "error_type", "exception"}
-    assert _FAILURE_MESSAGE not in json.dumps(lines_of(lines, _UVICORN_LOGGER))
+    assert _FAILURE_MESSAGE not in json.dumps(logs.of_logger(_UVICORN_LOGGER))
 
 
 def test_a_failure_reported_outside_an_exception_has_neither_error_type_nor_traceback(
@@ -133,11 +133,11 @@ def test_a_failure_reported_outside_an_exception_has_neither_error_type_nor_trac
 
     _serve_lifespan(_behind_the_middleware(_reports_startup_failure_outside_an_exception), "on")
 
-    lines = json_lines(capsys.readouterr().out)
-    (failed,) = lines_of(lines, LIFESPAN_LOGGER_NAME)
+    logs = LogStream(capsys.readouterr().out)
+    (failed,) = logs.of_logger(LIFESPAN_LOGGER_NAME)
     assert failed["event"] == "app_startup.failed"
     assert failed.keys() == BASE_KEYS
-    assert _FAILURE_MESSAGE not in json.dumps(lines_of(lines, _UVICORN_LOGGER))
+    assert _FAILURE_MESSAGE not in json.dumps(logs.of_logger(_UVICORN_LOGGER))
 
 
 def test_an_exception_before_startup_was_received_writes_no_lifespan_line(
@@ -147,7 +147,7 @@ def test_an_exception_before_startup_was_received_writes_no_lifespan_line(
 
     _serve_lifespan(_behind_the_middleware(_raises_before_receiving_startup), "auto")
 
-    assert lines_of(json_lines(capsys.readouterr().out), LIFESPAN_LOGGER_NAME) == []
+    assert LogStream(capsys.readouterr().out).of_logger(LIFESPAN_LOGGER_NAME) == []
 
 
 def test_the_completed_lines_follow_the_root_level(
@@ -158,7 +158,7 @@ def test_the_completed_lines_follow_the_root_level(
 
     _serve_lifespan(build_app(), "on")
 
-    assert lines_of(json_lines(capsys.readouterr().out), LIFESPAN_LOGGER_NAME) == []
+    assert LogStream(capsys.readouterr().out).of_logger(LIFESPAN_LOGGER_NAME) == []
 
 
 def test_a_completed_lifespan_is_one_info_line_for_each_phase(
@@ -168,7 +168,7 @@ def test_a_completed_lifespan_is_one_info_line_for_each_phase(
 
     _serve_lifespan(build_app(), "on")
 
-    lines = lines_of(json_lines(capsys.readouterr().out), LIFESPAN_LOGGER_NAME)
+    lines = LogStream(capsys.readouterr().out).of_logger(LIFESPAN_LOGGER_NAME)
     assert [(line["level"], line["event"]) for line in lines] == [
         ("info", "app_startup.completed"),
         ("info", "app_shutdown.completed"),
@@ -183,7 +183,7 @@ def test_an_app_without_the_middleware_writes_no_lifespan_line(
 
     _serve_lifespan(_answers_the_lifespan, "on")
 
-    lines = json_lines(capsys.readouterr().out)
+    lines = parse_lines(capsys.readouterr().out)
     assert not [line for line in lines if str(line["event"]).startswith("app_")]
 
 

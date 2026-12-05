@@ -3,9 +3,9 @@ import logging
 import pytest
 
 from logline import Outcome, StepTimer, configure
+from logline.testing import LogLine, LogStream, parse_lines
 from logline.trace import current_trace_id
 from tests.support.incoming_trace import INCOMING_TRACE_ID, INCOMING_TRACEPARENT
-from tests.support.lines import Line, json_lines, lines_of, request_lines
 from tests.support.serving import get, serve_requests, serve_requests_answered
 from tests.support.step_routes import (
     STEP,
@@ -23,8 +23,8 @@ def _ms(seconds: int) -> int:
     return seconds * 1000
 
 
-def _step_line(lines: list[Line]) -> Line:
-    (line,) = lines_of(lines, STEP_LOGGER)
+def _step_line(lines: LogStream) -> LogLine:
+    (line,) = lines.of_logger(STEP_LOGGER)
     return line
 
 
@@ -452,7 +452,7 @@ def test_an_exception_that_leaves_the_step_unhandled_fails_the_request_with_one_
     _, lines = serve_requests(capsys, [get(path)])
 
     assert _step_line(lines)["outcome"] == Outcome.FAILED.value
-    (request,) = request_lines(lines)
+    (request,) = lines.request_lines()
     assert (request["status"], request["outcome"]) == (500, Outcome.FAILED.value)
 
 
@@ -517,7 +517,7 @@ def test_a_step_given_a_start_in_the_future_raises_and_writes_no_line(
     _, lines, (answer,) = serve_requests_answered(capsys, [get("/step/started-in-the-future")])
 
     assert answer.json() == {"names_field": True}
-    assert lines_of(lines, STEP_LOGGER) == []
+    assert lines.of_logger(STEP_LOGGER) == []
 
 
 @pytest.mark.parametrize(
@@ -541,7 +541,7 @@ def test_a_step_line_carries_the_trace_of_the_request_it_ran_in(
     _, lines = serve_requests(capsys, [get(path, traceparent=INCOMING_TRACEPARENT)])
 
     assert _step_line(lines)["trace_id"] == INCOMING_TRACE_ID
-    (request,) = request_lines(lines)
+    (request,) = lines.request_lines()
     assert request["trace_id"] == INCOMING_TRACE_ID
 
 
@@ -580,7 +580,7 @@ def test_a_step_outside_any_trace_writes_null_span_ids_and_starts_no_trace(
     else:
         step.end()
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_lines(capsys.readouterr().out)
     assert (line["span_id"], line["parent_span_id"], line["trace_id"]) == (None, None, None)
     assert current_trace_id() is None
 

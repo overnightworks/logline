@@ -862,29 +862,22 @@ Why this log is the target:
 
 ## Testing a host
 
-`logline.testing.configured(service)` is a context manager for a host's in-process tests. It calls
-`configure(service)` and on exit restores the process's logging as it was before: the root logger's handlers
-and level, the handlers, filters, levels and propagation of the uvicorn, HTTP client, `logline.request` and
-capped library (`mcp`, `botocore`, `sqlalchemy.dialects.postgresql`, `piper`) loggers, structlog's configuration and the
-stdlib logger class its factory installs, the process's and the threads' exception hooks, the unraisable-exception
-hook and the warning display, OpenTelemetry's global propagator, whether outgoing requests and thread pool work items
-carry the trace and whether asyncio's failures are coded. Inside the block a covered client's request, and a work item of a thread pool, carries the current trace
-([Outgoing calls](#outgoing-calls)), so a test that asserts a request's exact headers sees it. After the block requests
-and work items carry the trace only if they did before it; the carriers stay on the HTTP clients' methods and on
-`ThreadPoolExecutor.submit`, which `configured` never reassigns, so a wrapper the host or a library put on one survives.
-The module imports no test framework.
+`logline.testing` provides helpers for a host's in-process tests and imports no test framework:
+
+- `captured(service, *, level=None)` runs a block configured for `service` and yields a thread-safe `LogStream` bound directly to logline's root handler (leaving `sys.stdout` untouched, so capture works cleanly inside fixtures, threads and nested blocks). Pass `level` (a logging integer or level name such as `"debug"`) to override `LOG_LEVEL` for the block. On exit it restores everything `configured` restores.
+- `LogStream` holds captured NDJSON output (and can also wrap existing text, e.g. `LogStream(result.stdout)`) with `.text()`, `.all()`, `.events(event, *, logger=None)`, `.of_logger(logger)`, `.request_lines()`, `.session_lines()`, `.wait_for(event, *, logger=None, count=1, timeout=5.0)`, `await .await_for(...)`, and `.assert_no_secret(secret, *, logger_prefix="")`.
+- `parse_lines(text, *, strict=True)` parses NDJSON into `list[LogLine]` (`type LogLine = dict[str, object]`), skipping blank lines and raising `ValueError` on malformed or non-object lines; pass `strict=False` to ignore non-`{` lines in mixed subprocess output.
+- `configured(service)` calls `configure(service)` writing to `sys.stdout`, and on exit restores the process's logging as it was before: the root logger's handlers and level, the handlers, filters, levels and propagation of the uvicorn, HTTP client, `logline.request` and capped library (`mcp`, `botocore`, `sqlalchemy.dialects.postgresql`, `piper`) loggers, structlog's configuration and the stdlib logger class its factory installs, the process's and the threads' exception hooks, the unraisable-exception hook and the warning display, OpenTelemetry's global propagator, whether outgoing requests and thread pool work items carry the trace and whether asyncio's failures are coded. Inside the block a covered client's request, and a work item of a thread pool, carries the current trace ([Outgoing calls](#outgoing-calls)), so a test that asserts a request's exact headers sees it. After the block requests and work items carry the trace only if they did before it; the carriers stay on the HTTP clients' methods and on `ThreadPoolExecutor.submit`, which `configured` never reassigns, so a wrapper the host or a library put on one survives.
 
 ```python
-import json
-
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from logline import REQUEST_EVENT, RequestLineMiddleware
-from logline.testing import configured
+from logline import RequestLineMiddleware
+from logline.testing import captured
 
 
-def test_the_app_logs_its_request(capsys):
+def test_the_app_logs_its_request():
     app = FastAPI()
     app.add_middleware(RequestLineMiddleware)
 
@@ -892,11 +885,10 @@ def test_the_app_logs_its_request(capsys):
     def read_note(note_id: str):
         return {"id": note_id}
 
-    with configured("notes"):
+    with captured("notes") as logs:
         TestClient(app).get("/notes/7")
 
-    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    (request,) = [line for line in lines if line["event"] == REQUEST_EVENT]
+    (request,) = logs.request_lines()
     assert request["route"] == "/notes/{note_id}"
 ```
 
