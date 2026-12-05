@@ -20,7 +20,9 @@ import urllib3
 import uvicorn
 import websockets.asyncio.client
 import websockets.client
+from botocore.exceptions import HTTPClientError
 from opentelemetry.propagate import set_global_textmap
+from websockets.exceptions import ConnectionClosedError
 
 from logline import RequestLineMiddleware, configure, outgoing_headers, unit_trace
 from logline.trace import current_trace_id, request_trace
@@ -44,6 +46,8 @@ from tests.support.propagators import PropagatorFailure, RaisingPropagator
 from tests.support.serving import serve
 from tests.support.step_routes import STEP_LOGGER
 
+# What a client raises when the propagator fails: its own error, or the way it wraps one.
+_PROPAGATOR_FAILURES = (PropagatorFailure, ConnectionClosedError, HTTPClientError)
 _HIDDEN_CLIENTS_HOST = Path(__file__).parent / "support" / "hidden_clients_host.py"
 _INHERITED_CONTEXT_HOST = Path(__file__).parent / "support" / "inherited_context_host.py"
 _ALL_CLIENTS = pytest.mark.parametrize("call", CLIENTS.values(), ids=CLIENTS.keys())
@@ -227,7 +231,7 @@ def test_a_propagator_that_raises_fails_the_request_and_nothing_is_sent(
 ) -> None:
     with inside_a_request():
         set_global_textmap(RaisingPropagator())
-        with pytest.raises(Exception) as failure:  # noqa: B017 - each client wraps it its own way
+        with pytest.raises(_PROPAGATOR_FAILURES) as failure:
             call(echo.url, {})
 
     assert any(isinstance(cause, PropagatorFailure) for cause in _causes(failure.value))

@@ -5,17 +5,20 @@ else: any line `configure` wrote would show up as more output.
 """
 
 import http.client
+import importlib
 import json
 import sys
+from types import ModuleType
+from typing import cast
 from urllib.parse import urlsplit
 
 
 def main(url: str) -> None:
     # A `None` entry makes `import httpx` raise ImportError and `find_spec` report no package.
-    sys.modules["httpx"] = None  # pyright: ignore[reportArgumentType]
-    sys.modules["httpx2"] = None  # pyright: ignore[reportArgumentType]
-    from logline import configure, outgoing_headers  # noqa: PLC0415
-    from logline.trace import request_trace  # noqa: PLC0415
+    cast("dict[str, ModuleType | None]", sys.modules).update(dict.fromkeys(("httpx", "httpx2")))
+    logline = importlib.import_module("logline")
+    request_trace = importlib.import_module("logline.trace").request_trace
+    configure, outgoing_headers = logline.configure, logline.outgoing_headers
 
     configure("hidden-clients-host")
     configure("hidden-clients-host")

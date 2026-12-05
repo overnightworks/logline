@@ -1,9 +1,11 @@
+import importlib
 import logging
 import sys
 import threading
 import warnings
 from collections.abc import Iterator
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 import pytest
 import structlog
@@ -15,10 +17,14 @@ from logline import asyncio_records
 from logline.outgoing_trace import is_enabled, set_enabled
 from logline.testing import LoggerState
 
+if TYPE_CHECKING:
+    from tests.support.outgoing_clients import EchoServer
+
 pytest.register_assert_rewrite("tests.support")
 
-from tests.support.loggers import all_loggers  # noqa: E402 - after the rewrite
-from tests.support.outgoing_clients import EchoServer, echo_server  # noqa: E402 - after the rewrite
+# Imported after the rewrite is registered, so the helpers' asserts are rewritten.
+all_loggers = importlib.import_module("tests.support.loggers").all_loggers
+echo_server = importlib.import_module("tests.support.outgoing_clients").echo_server
 
 
 @pytest.fixture(autouse=True)

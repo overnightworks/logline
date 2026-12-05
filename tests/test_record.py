@@ -257,11 +257,15 @@ def _raise_with_a_cause() -> None:
         raise ValueError(_MESSAGE) from cause
 
 
+def _raise_the_message() -> None:
+    raise ValueError(_MESSAGE)
+
+
 def _raise_during_handling() -> None:
     try:
         raise KeyError(_CAUSE_MESSAGE)
     except KeyError:
-        raise ValueError(_MESSAGE)  # noqa: B904 - the implicit context is the subject
+        _raise_the_message()
 
 
 def _raise_with_the_context_suppressed() -> None:

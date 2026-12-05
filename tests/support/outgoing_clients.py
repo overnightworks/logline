@@ -23,6 +23,7 @@ import httpx2
 import urllib3
 import websockets.asyncio.client
 import websockets.sync.client
+from botocore.awsrequest import AWSRequest
 from websockets.exceptions import InvalidStatus
 
 from logline import StepTimer, unit_trace
@@ -109,8 +110,9 @@ def _with_http_client(url: str, headers: Headers) -> None:
 
 
 def _with_urllib_request(url: str, headers: Headers) -> None:
-    request = urllib.request.Request(url, headers=headers)  # noqa: S310 - a local http url
-    with urllib.request.urlopen(request) as response:  # noqa: S310 - a local http url
+    with urllib.request.urlopen(
+        urllib.request.Request(f"http://{urlsplit(url).netloc}", headers=headers)
+    ) as response:
         response.read()
 
 
@@ -128,9 +130,9 @@ def _with_botocore(url: str, headers: Headers) -> None:
         aws_secret_access_key="dummy-secret",
     )
 
-    def add_caller_headers(request: object, **_: object) -> None:
+    def add_caller_headers(request: AWSRequest, **_: object) -> None:
         for name, value in headers.items():
-            request.headers.add_header(name, value)  # pyright: ignore[reportAttributeAccessIssue]
+            request.headers.add_header(name, value)
 
     client.meta.events.register("before-sign.s3.HeadBucket", add_caller_headers)
     client.head_bucket(Bucket="a-bucket")

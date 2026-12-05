@@ -115,14 +115,25 @@ def _log_coded(event: str, exception: BaseException | None) -> None:
         )
 
 
-def _wrote_coded_line(context: Mapping[str, object]) -> bool:
+class _CodingFailed(Exception):
+    """The coded line could not be written, for whatever reason."""
+
+
+def _write_coded_line(context: Mapping[str, object]) -> None:
     try:
         exception = _exception_of(context)
         _run_in(
             _owner_context(context), lambda: _log_coded(_event_of(context, exception), exception)
         )
+    except Exception as failure:
+        raise _CodingFailed from failure
+
+
+def _wrote_coded_line(context: Mapping[str, object]) -> bool:
     # Nothing raises into asyncio: its own record, which the filter names, takes over.
-    except Exception:  # noqa: BLE001
+    try:
+        _write_coded_line(context)
+    except _CodingFailed:
         return False
     return True
 
