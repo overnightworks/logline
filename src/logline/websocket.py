@@ -3,6 +3,7 @@
 This module imports no web framework: it speaks ASGI.
 """
 
+import asyncio
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -17,16 +18,30 @@ _STATUS_OF_NO_ANSWER = 500
 _DEFAULT_CLOSE_CODE_SENT = 1000
 _DEFAULT_CLOSE_CODE_RECEIVED = 1005
 
-# Set when the app of a session is entered and never reset: the server writes its own answer to an
-# upgrade after the app has returned or raised, in the same task, and the filter on its records
-# reads this to tell that the session line already says what happened. A task's context ends
-# with the task.
+# Set while the middleware runs a session's app and always reset on exit; an unanswered upgrade
+# arms `_PENDING_UNANSWERED_REFUSAL` for the single 500 refusal the server logs synchronously
+# right after the app exits, cleared once consumed or on the next event-loop turn.
 _SESSION_OWNED: ContextVar[bool] = ContextVar("websocket_session_owned", default=False)
+_PENDING_UNANSWERED_REFUSAL: ContextVar[list[bool] | None] = ContextVar(
+    "websocket_pending_unanswered_refusal", default=None
+)
 
 
-def in_owned_session() -> bool:
-    """Whether the current task runs an app whose session line the middleware writes."""
-    return _SESSION_OWNED.get()
+def _expect_unanswered_refusal() -> None:
+    pending = [True]
+    _PENDING_UNANSWERED_REFUSAL.set(pending)
+    asyncio.get_running_loop().call_soon(pending.clear)
+
+
+def owns_upgrade_refusal(status: int | None) -> bool:
+    """Whether a server refusal record belongs to a session whose line the middleware writes."""
+    if _SESSION_OWNED.get():
+        return True
+    pending = _PENDING_UNANSWERED_REFUSAL.get()
+    if status == _STATUS_OF_NO_ANSWER and pending:
+        pending.clear()
+        return True
+    return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +99,8 @@ async def run_websocket(
     accept), `failed` when it returned without answering, and the app's own exception in either
     case.
     """
-    _SESSION_OWNED.set(True)
+    _PENDING_UNANSWERED_REFUSAL.set(None)
+    token = _SESSION_OWNED.set(True)
     session = _Session()
 
     async def receive_noting_close() -> Message:
@@ -102,4 +118,9 @@ async def run_websocket(
         session.raised = outcome_of_raised(type(exception))
         raise
     finally:
-        write_line(session.end())
+        try:
+            write_line(session.end())
+        finally:
+            _SESSION_OWNED.reset(token)
+            if not session.accepted and session.answer_status is None:
+                _expect_unanswered_refusal()

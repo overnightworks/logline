@@ -1,13 +1,18 @@
+import contextvars
 import json
+import logging
 import re
 
 import pytest
 import uvicorn
+from opentelemetry import context as otel_context
+from opentelemetry import trace as otel_trace
 from websockets.asyncio.client import connect
 
-from logline import REQUEST_EVENT, configure
+from logline import REQUEST_EVENT, StepTimer, configure, current_traceparent
 from logline.standard import CLOSING_LINE_KEYS
 from logline.testing import LogLine, LogStream
+from logline.trace import request_trace
 from tests.support.apps import build_app
 from tests.support.incoming_trace import (
     INCOMING_SPAN_ID,
@@ -294,3 +299,60 @@ def test_a_session_line_names_its_span_and_the_upgrades_span_as_parent_or_null(
     (session,) = lines.session_lines()
     assert _HEX_SPAN_ID.fullmatch(str(session["span_id"]))
     assert session["parent_span_id"] is None
+
+
+@pytest.mark.parametrize("mutation", ["context-value", "foreign-span", "unclosed-nested-step"])
+def test_a_step_restores_the_enclosing_span_when_inner_code_mutates_context(
+    capsys: pytest.CaptureFixture[str], mutation: str
+) -> None:
+    configure("span-service")
+    leaked_key = otel_context.create_key("tests.leaked")
+
+    def run() -> None:
+        with request_trace([("traceparent", INCOMING_TRACEPARENT)]):
+            enclosing = current_traceparent()
+            assert enclosing is not None
+            with StepTimer(STEP_EVENT, logging.getLogger(STEP_LOGGER)):
+                if mutation == "context-value":
+                    otel_context.attach(otel_context.set_value(leaked_key, "leaked"))
+                elif mutation == "foreign-span":
+                    foreign = otel_trace.SpanContext(
+                        trace_id=int(A_CALLERS_TRACE_ID, 16),
+                        span_id=1,
+                        is_remote=False,
+                    )
+                    otel_context.attach(
+                        otel_trace.set_span_in_context(otel_trace.NonRecordingSpan(foreign))
+                    )
+                else:
+                    StepTimer(STEP_EVENT, logging.getLogger(STEP_LOGGER)).__enter__()
+            assert current_traceparent() == enclosing
+            assert otel_context.get_value(leaked_key) is None
+
+    contextvars.Context().run(run)
+
+    lines = LogStream(capsys.readouterr().out)
+    assert lines.of_logger(_OPENTELEMETRY_CONTEXT_LOGGER) == []
+
+
+def test_a_step_closed_in_a_child_context_that_inherited_its_span_leaves_the_child_alone(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure("span-service")
+
+    def run() -> None:
+        with request_trace([("traceparent", INCOMING_TRACEPARENT)]):
+            enclosing = current_traceparent()
+            step = StepTimer(STEP_EVENT, logging.getLogger(STEP_LOGGER))
+            step.__enter__()
+            step_traceparent = current_traceparent()
+            child = contextvars.copy_context()
+            child.run(step.__exit__, None, None, None)
+            assert child.run(current_traceparent) == step_traceparent
+            step.__exit__(None, None, None)
+            assert current_traceparent() == enclosing
+
+    contextvars.Context().run(run)
+
+    lines = LogStream(capsys.readouterr().out)
+    assert lines.of_logger(_OPENTELEMETRY_CONTEXT_LOGGER) == []

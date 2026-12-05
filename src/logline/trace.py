@@ -1,9 +1,11 @@
 """W3C trace context. OpenTelemetry's context is the one owner of the running request's trace."""
 
 import secrets
+import sys
 from collections.abc import Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
-from contextvars import Token
+from contextvars import ContextVar, Token
+from dataclasses import dataclass
 from types import TracebackType
 from typing import cast
 
@@ -25,6 +27,15 @@ _TRACE_ID_BITS = 128
 _SPAN_ID_BITS = 64
 # The span that started the current one; the span itself is OpenTelemetry's.
 _PARENT_SPAN_ID = context.create_key("logline.parent_span_id")
+# Scopes opened by `enter_span` along the current context's lineage; lets `leave_span` tell a
+# mutation built on top of the entered span apart from a foreign turn or already-restored context.
+_SPAN_SCOPES = context.create_key("logline.span_scopes")
+# The failed request's span while its escaping exception is handled right outside `request_trace`;
+# OpenTelemetry's own context is detached on exit so subsequent work on a reused thread or task
+# sees no trace.
+_FAILED_REQUEST_SPAN: ContextVar[tuple[BaseException, context.Context] | None] = ContextVar(
+    "logline.failed_request_span", default=None
+)
 
 
 def _non_zero_random(bits: int) -> int:
@@ -82,17 +93,19 @@ def _child_context(parent: trace.SpanContext) -> context.Context:
 
 
 class _AttachedRequestTrace(AbstractContextManager[context.Context]):
-    """Attaches the request's trace on entry and detaches it when the block ends without error."""
+    """Attaches the request's trace on entry and detaches it on exit."""
 
+    _span: context.Context
     _token: Token[context.Context]
 
     def __init__(self, raw_headers: HeaderPairs) -> None:
         self._raw_headers = raw_headers
 
     def __enter__(self) -> context.Context:
-        span = _child_context(_incoming_span(_trace_headers(self._raw_headers)))
-        self._token = context.attach(span)
-        return span
+        _FAILED_REQUEST_SPAN.set(None)
+        self._span = _child_context(_incoming_span(_trace_headers(self._raw_headers)))
+        self._token = context.attach(self._span)
+        return self._span
 
     def __exit__(
         self,
@@ -100,8 +113,9 @@ class _AttachedRequestTrace(AbstractContextManager[context.Context]):
         exception: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        if exception_type is None:
-            context.detach(self._token)
+        if exception is not None:
+            _FAILED_REQUEST_SPAN.set((exception, self._span))
+        context.detach(self._token)
 
 
 def request_trace(raw_headers: HeaderPairs) -> AbstractContextManager[context.Context]:
@@ -113,8 +127,9 @@ def request_trace(raw_headers: HeaderPairs) -> AbstractContextManager[context.Co
     default). The block gets a fresh span id either way, and its parent is the incoming span, if
     any. The block's context is what the block yields, for `span_fields`.
 
-    An exception that leaves the block leaves the trace attached: the server writes its error line
-    after the block, in the same task, and that line belongs to this trace.
+    The trace is always detached when the block ends, an exception included, so subsequent work on
+    a reused thread or task sees no trace; while that exception is being handled,
+    `current_trace_id()` still names this trace so a server's error line joins it.
     """
     return _AttachedRequestTrace(raw_headers)
 
@@ -146,22 +161,39 @@ def open_step_span() -> context.Context | None:
     return _child_context(current) if current.is_valid else None
 
 
-def enter_span(span: context.Context) -> context.Context:
-    """Make `span` current and return the context it replaced."""
-    previous = context.get_current()
-    context.attach(span)
-    return previous
+@dataclass(frozen=True, slots=True)
+class EnteredSpan:
+    """The attachment token and scope marker of a span entered by `enter_span`."""
+
+    token: Token[context.Context]
+    scope: object
 
 
-def leave_span(span: context.Context, previous: context.Context) -> None:
-    """Put `previous` back if `span` is still current, else leave the current context alone.
+def _span_scopes(target: context.Context | None = None) -> tuple[object, ...]:
+    scopes = context.get_value(_SPAN_SCOPES, target)
+    return cast("tuple[object, ...]", scopes) if scopes is not None else ()
 
-    This is never `context.detach(token)`: a token from another context makes OpenTelemetry log
-    "Failed to detach context" with a traceback, and a block that ends in another task, such as a
-    dropped generator's finaliser, has no business changing that task's context.
+
+def enter_span(span: context.Context) -> EnteredSpan:
+    """Make `span` current and return its handle for `leave_span`."""
+    scope = object()
+    marked = context.set_value(_SPAN_SCOPES, (*_span_scopes(span), scope), span)
+    return EnteredSpan(token=context.attach(marked), scope=scope)
+
+
+def leave_span(entered: EnteredSpan) -> None:
+    """Restore the entering context when still inside `entered`'s lineage in the same context.
+
+    Resets the context variable directly rather than calling `context.detach`: resetting a token
+    from another `contextvars.Context` (such as a child task or dropped generator finaliser)
+    raises `ValueError` without changing that context or letting OpenTelemetry log a detach error.
     """
-    if context.get_current() is span:
-        context.attach(previous)
+    if entered.scope not in _span_scopes():
+        return
+    try:
+        entered.token.var.reset(entered.token)
+    except ValueError:
+        return
 
 
 @contextmanager
@@ -191,12 +223,25 @@ def span_fields(span: context.Context | None) -> dict[str, str | None]:
     return {SPAN_ID_KEY: span_id, PARENT_SPAN_ID_KEY: parent_span_id}
 
 
+def _active_span_context() -> trace.SpanContext:
+    span_context = trace.get_current_span().get_span_context()
+    if span_context.is_valid:
+        return span_context
+    failed = _FAILED_REQUEST_SPAN.get()
+    if failed is not None:
+        exception, span = failed
+        if sys.exc_info()[1] is exception:
+            return trace.get_current_span(span).get_span_context()
+        _FAILED_REQUEST_SPAN.set(None)
+    return span_context
+
+
 def current_trace_id() -> str | None:
     """The running trace's id as 32 hex digits: the request's, the session's or the turn's.
 
     None outside a trace.
     """
-    span_context = trace.get_current_span().get_span_context()
+    span_context = _active_span_context()
     if not span_context.is_valid:
         return None
     return trace.format_trace_id(span_context.trace_id)

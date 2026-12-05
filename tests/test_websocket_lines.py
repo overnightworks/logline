@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -8,7 +9,8 @@ import uvicorn
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidHandshake
 
-from logline import Outcome, configure
+from logline import Outcome, RequestLineMiddleware, configure
+from logline.asgi import Message, Receive, Scope, Send
 from logline.standard import BASE_KEYS, CLOSING_LINE_KEYS
 from logline.testing import LogLine, LogStream
 from tests.support.apps import (
@@ -233,3 +235,66 @@ def test_concurrent_sessions_each_write_their_own_line(
         for line in logs.of_logger(_UVICORN_LOGGER)
         if str(line["event"]) in {"websocket_handshake.failed", _REFUSAL_EVENT}
     ]
+
+
+async def _next_loop_turn() -> None:
+    done: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+    asyncio.get_running_loop().call_soon(done.set_result, None)
+    await done
+
+
+@pytest.mark.parametrize(
+    ("mode", "raises"),
+    [
+        pytest.param("accepted", False, id="accepted"),
+        pytest.param("raised-after-accept", True, id="raised after accept"),
+        pytest.param("denied", False, id="denied"),
+        pytest.param("silent", False, id="silent"),
+        pytest.param("raised-before-accept", True, id="raised before accept"),
+    ],
+)
+def test_session_ownership_resets_after_a_session_ends_or_raises(
+    capsys: pytest.CaptureFixture[str], mode: str, raises: bool
+) -> None:
+    configure("socket-service")
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        if mode in {"accepted", "raised-after-accept"}:
+            await send({"type": "websocket.accept"})
+            if mode == "raised-after-accept":
+                raise RuntimeError("session boom")
+            await send({"type": "websocket.close"})
+        elif mode == "denied":
+            await send({"type": "websocket.http.response.start", "status": 401, "headers": []})
+            await send({"type": "websocket.http.response.body", "body": b""})
+        elif mode == "raised-before-accept":
+            raise RuntimeError("upgrade boom")
+
+    async def exercise() -> None:
+        async def receive() -> Message:
+            return {"type": "websocket.disconnect"}
+
+        async def send(_message: Message) -> None:
+            return None
+
+        middleware = RequestLineMiddleware(app)
+        scope: Scope = {"type": "websocket", "headers": []}
+        if raises:
+            with pytest.raises(RuntimeError):
+                await middleware(scope, receive, send)
+        else:
+            await middleware(scope, receive, send)
+
+        uvicorn_logger = logging.getLogger(_UVICORN_LOGGER)
+        uvicorn_logger.info("connection rejected (%d %s)", 400, "Bad Request")
+        await _next_loop_turn()
+        uvicorn_logger.info("connection rejected (%d %s)", 500, "Internal Server Error")
+
+    asyncio.run(exercise())
+
+    refusals = [
+        line
+        for line in LogStream(capsys.readouterr().out).of_logger(_UVICORN_LOGGER)
+        if line["event"] == _REFUSAL_EVENT
+    ]
+    assert [line["status"] for line in refusals] == [400, 500]

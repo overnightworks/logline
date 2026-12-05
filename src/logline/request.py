@@ -133,9 +133,9 @@ class RequestLine:
     now, for a host whose response ends before the block does. Leaving the block writes it once if
     `end` did not: `ok` below status 500 and `failed` from it, `failed` after an `Exception`
     left the block, `cancelled` after any other `BaseException`, and status 500 when none was set.
-    An exception that leaves the block stays attached to the trace, so the host's own failure line
-    belongs to it, so a host that catches the exception outside the block and keeps the
-    connection stacks the next request's trace on it; the standard library closes the connection.
+    The trace is detached when the block ends, an exception included, so a host that catches it
+    and reuses the thread or connection starts the next request clean; while the host handles that
+    exception, its own failure line still joins the trace.
     """
 
     def __init__(
