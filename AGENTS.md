@@ -3,6 +3,7 @@
 ## Commands
 
 - `scripts/run_static_checks.sh`: every static check of CI's `checks` job, from any directory; it stops at the first failure.
+- `scripts/generate_readme_tables.py`: rewrites the README's tables The record and Shared fields from `src/logline/standard.json`; run it after a change to that file (`--check` is a static check and writes nothing).
 - `uvx --from "git+https://github.com/overnightworks/quality@<sha>" quality check`, with the sha `.github/workflows/ci.yml` pins: the quality gate's local check.
 - `uv run pytest <test module>`: a targeted run of the tests that prove a change; CI runs the suite.
 - `scripts/regenerate_build_constraints.sh`: regenerates `.github/requirements-build.txt` after a change to the setuptools floor in `[build-system]` of `pyproject.toml`.

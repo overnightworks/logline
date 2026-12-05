@@ -58,7 +58,9 @@ Module owners in `logline`:
 - `standard` owns the machine rules of the logging standard, read from the package's `standard.json`: the base
   keys, the deny list of field names and suffixes (`is_denied_field`), the event-name pattern and the calls and
   assignments that are a host's own logging setup. No other module holds a copy of them. The same file holds
-  `shared_fields`, the class of each field shared across apps, which no module reads.
+  `shared_fields`, the type, use and class (where it has one) of each field shared across apps, which no module reads,
+  and the type and use of each base key. `scripts/generate_readme_tables.py` reads the file and writes the README's
+  tables The record and Shared fields; its `--check` is a step of `scripts/run_static_checks.sh`.
 - `check` owns the checker of those rules over one Python source: `check`, `Finding` and `Rule`. It parses text
   and never imports the checked code. It uses only the standard library and `standard`, no runtime module
   imports it, and an import contract and a test over its import statements hold both. It is public
