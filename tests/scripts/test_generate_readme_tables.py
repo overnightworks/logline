@@ -74,7 +74,8 @@ def test_writing_renders_both_regions_and_keeps_the_text_outside_them(tmp_path: 
     assert "| `ip` | string | the client address |" in readme
     assert "a stale table" not in readme
     assert all(text in readme for text in _OUTSIDE_THE_REGIONS)
-    assert readme.startswith(_OUTSIDE_THE_REGIONS[0]) and readme.endswith(_OUTSIDE_THE_REGIONS[2])
+    assert readme.startswith(_OUTSIDE_THE_REGIONS[0])
+    assert readme.endswith(_OUTSIDE_THE_REGIONS[2])
 
 
 def test_writing_a_current_readme_changes_nothing(tmp_path: Path) -> None:
