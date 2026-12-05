@@ -86,7 +86,7 @@ class _AttachedRequestTrace(AbstractContextManager[context.Context]):
 
     def __init__(self, raw_headers: HeaderPairs) -> None:
         self._raw_headers = raw_headers
-        self._token: object = None
+        self._token: Token[context.Context] | None = None
 
     def __enter__(self) -> context.Context:
         span = _child_context(_incoming_span(_trace_headers(self._raw_headers)))
@@ -100,7 +100,8 @@ class _AttachedRequestTrace(AbstractContextManager[context.Context]):
         traceback: TracebackType | None,
     ) -> None:
         if exception_type is None:
-            context.detach(cast("Token[context.Context]", self._token))
+            assert self._token is not None
+            context.detach(self._token)
 
 
 def request_trace(raw_headers: HeaderPairs) -> AbstractContextManager[context.Context]:
