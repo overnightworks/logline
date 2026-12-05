@@ -6,6 +6,7 @@ else: any line `configure` wrote would show up as more output.
 
 import http.client
 import importlib
+import importlib.util
 import json
 import sys
 from collections.abc import Sequence
@@ -30,6 +31,9 @@ class _PathFinderWithoutClients(PathFinder):
 
 def main(url: str) -> None:
     sys.meta_path[sys.meta_path.index(PathFinder)] = _PathFinderWithoutClients
+    for name in _HIDDEN_PACKAGES:
+        if importlib.util.find_spec(name) is not None:
+            raise RuntimeError(f"{name} is still importable")
     logline = importlib.import_module("logline")
     request_trace = importlib.import_module("logline.trace").request_trace
     configure, outgoing_headers = logline.configure, logline.outgoing_headers
