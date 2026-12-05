@@ -8,6 +8,7 @@ fails when the README would change, so CI catches drift.
 
 import argparse
 import json
+import re
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -17,6 +18,7 @@ STANDARD = Path("src/logline/standard.json")
 README = Path("README.md")
 COMMAND = "scripts/generate_readme_tables.py"
 CHECK_FLAG = "--check"
+CELL_BREAKERS = re.compile(r"[|\r\n]")
 
 Entries = Mapping[str, Mapping[str, str]]
 
@@ -33,11 +35,21 @@ def _end_marker(region: str) -> str:
     return f"<!-- end generated: {region} -->"
 
 
-def _row(name: str, entry: Mapping[str, str]) -> str:
+def _cell(name: str, entry: Mapping[str, str], attribute: str) -> str:
     try:
-        return f"| `{name}` | {entry['type']} | {entry['use']} |"
+        text = entry[attribute]
     except KeyError as missing:
         raise GenerationError(f"{STANDARD}: `{name}` has no {missing}") from None
+    if CELL_BREAKERS.search(text):
+        raise GenerationError(
+            f"{STANDARD}: `{name}` has a `|` or a line break in its {attribute}, "
+            "which breaks a table row"
+        )
+    return text
+
+
+def _row(name: str, entry: Mapping[str, str]) -> str:
+    return f"| `{name}` | {_cell(name, entry, 'type')} | {_cell(name, entry, 'use')} |"
 
 
 def _table(heading: str, entries: Entries) -> str:

@@ -134,6 +134,20 @@ def test_writing_a_current_readme_changes_nothing(tmp_path: Path) -> None:
             id="a_shared_field_without_a_type_is_red",
         ),
         pytest.param(
+            _standard_edit(lambda rules: rules["base_keys"]["ts"].update(type="a | b")),
+            [],
+            1,
+            "`ts` has a `|` or a line break in its type",
+            id="a_pipe_in_a_type_is_red",
+        ),
+        pytest.param(
+            _standard_edit(lambda rules: rules["shared_fields"]["ip"].update(use="one\ntwo")),
+            ["--check"],
+            1,
+            "`ip` has a `|` or a line break in its use",
+            id="a_line_break_in_a_use_is_red",
+        ),
+        pytest.param(
             _standard_edit(lambda rules: rules["closing_line_keys"].append("parent_span_id")),
             ["--check"],
             1,
