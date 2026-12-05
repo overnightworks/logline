@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Write the README tables that restate `src/logline/standard.json`: The record and Shared fields.
 
 The file owns the record's keys and the shared fields; this generator renders each as a table

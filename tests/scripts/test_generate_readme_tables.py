@@ -1,6 +1,7 @@
 """The generator of the README's tables from `standard.json`, driven against a scenario root."""
 
 import json
+import os
 import runpy
 from collections.abc import Callable
 from pathlib import Path
@@ -166,3 +167,9 @@ def test_the_command_line_checks_the_committed_readme(monkeypatch: pytest.Monkey
         runpy.run_path(generate_readme_tables.__file__, run_name="__main__")
 
     assert exit_.value.code == 0
+
+
+def test_the_regeneration_command_the_failure_names_runs_as_written() -> None:
+    command = generate_readme_tables.REPOSITORY / generate_readme_tables.COMMAND
+
+    assert os.access(command, os.X_OK)
