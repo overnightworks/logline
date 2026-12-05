@@ -7,6 +7,7 @@ from websockets.asyncio.client import connect
 
 from logline import REQUEST_EVENT, configure
 from logline.standard import CLOSING_LINE_KEYS
+from logline.testing import LogLine, LogStream
 from tests.support.apps import build_app
 from tests.support.incoming_trace import (
     INCOMING_SPAN_ID,
@@ -14,7 +15,6 @@ from tests.support.incoming_trace import (
     INCOMING_TRACEPARENT,
     TRACEPARENT_PATTERN,
 )
-from tests.support.lines import Line, json_lines, lines_of, request_lines, session_lines
 from tests.support.outgoing_clients import A_CALLERS_TRACE_ID
 from tests.support.serving import WEBSOCKET_IMPLEMENTATIONS, get, serve, serve_requests_answered
 from tests.support.span_routes import CALLEE_PATH, TURNS_PATH
@@ -29,8 +29,8 @@ _HEX_SPAN_ID = re.compile(r"[0-9a-f]{16}")
 _OPENTELEMETRY_CONTEXT_LOGGER = "opentelemetry.context"
 
 
-def _request_of(lines: list[Line], route: str) -> Line:
-    (line,) = [line for line in request_lines(lines) if line["route"] == route]
+def _request_of(lines: LogStream, route: str) -> LogLine:
+    (line,) = [line for line in lines.request_lines() if line["route"] == route]
     return line
 
 
@@ -71,13 +71,13 @@ def test_a_step_line_names_its_own_span_and_the_requests_span_as_its_parent(
 ) -> None:
     _, lines, _ = serve_requests_answered(capsys, [get(path, traceparent=INCOMING_TRACEPARENT)])
 
-    (request,) = request_lines(lines)
-    (step,) = lines_of(lines, STEP_LOGGER)
+    (request,) = lines.request_lines()
+    (step,) = lines.of_logger(STEP_LOGGER)
     assert step["trace_id"] == request["trace_id"] == INCOMING_TRACE_ID
     assert step["parent_span_id"] == request["span_id"]
     assert _HEX_SPAN_ID.fullmatch(str(step["span_id"]))
     assert step["span_id"] != request["span_id"]
-    assert lines_of(lines, _OPENTELEMETRY_CONTEXT_LOGGER) == []
+    assert lines.of_logger(_OPENTELEMETRY_CONTEXT_LOGGER) == []
 
 
 def test_a_line_inside_a_work_item_of_the_default_executor_carries_the_requests_trace(
@@ -87,7 +87,7 @@ def test_a_line_inside_a_work_item_of_the_default_executor_carries_the_requests_
         capsys, [get("/step/executor", traceparent=INCOMING_TRACEPARENT)]
     )
 
-    (work_item_line,) = lines_of(lines, EXECUTOR_LINE_LOGGER)
+    (work_item_line,) = lines.of_logger(EXECUTOR_LINE_LOGGER)
     assert (work_item_line["event"], work_item_line["trace_id"]) == (
         EXECUTOR_LINE_EVENT,
         INCOMING_TRACE_ID,
@@ -106,7 +106,7 @@ def test_a_request_line_names_its_span_with_the_incoming_span_as_parent_or_null(
 ) -> None:
     _, lines, answers = serve_requests_answered(capsys, [get("/trace", **incoming)])
 
-    (line,) = request_lines(lines)
+    (line,) = lines.request_lines()
     assert line["parent_span_id"] == parent_span_id
     outgoing = answers[0].json()["headers"]["traceparent"]
     assert line["span_id"] == _span_of_traceparent(outgoing)
@@ -119,8 +119,8 @@ def test_a_step_inside_a_step_names_the_outer_step_as_its_parent_and_hands_on_it
         capsys, [get("/span/nested", traceparent=INCOMING_TRACEPARENT)]
     )
 
-    inner, outer = lines_of(lines, STEP_LOGGER)
-    (request,) = request_lines(lines)
+    inner, outer = lines.of_logger(STEP_LOGGER)
+    (request,) = lines.request_lines()
     assert (inner["position"], outer["position"]) == ("inner", "outer")
     assert inner["parent_span_id"] == outer["span_id"]
     assert outer["parent_span_id"] == request["span_id"]
@@ -134,7 +134,7 @@ def test_a_callee_requested_from_inside_a_step_names_the_step_as_its_parent(
         capsys, [get("/span/call", traceparent=INCOMING_TRACEPARENT)]
     )
 
-    (step,) = lines_of(lines, STEP_LOGGER)
+    (step,) = lines.of_logger(STEP_LOGGER)
     callee = _request_of(lines, CALLEE_PATH)
     assert callee["parent_span_id"] == step["span_id"]
     assert callee["trace_id"] == INCOMING_TRACE_ID
@@ -149,8 +149,8 @@ def test_a_step_that_ended_leaves_the_requests_span_current_for_the_next_step(
         capsys, [get(f"/span/after/{how}", traceparent=INCOMING_TRACEPARENT)]
     )
 
-    (request,) = request_lines(lines)
-    first, second = lines_of(lines, STEP_LOGGER)
+    (request,) = lines.request_lines()
+    first, second = lines.of_logger(STEP_LOGGER)
     assert (first["position"], second["position"]) == ("first", "second")
     assert {first["parent_span_id"], second["parent_span_id"]} == {request["span_id"]}
 
@@ -163,8 +163,8 @@ def test_a_step_entered_after_its_line_was_written_leaves_a_step_inside_under_th
         capsys, [get(f"/span/entered-after/{how}", traceparent=INCOMING_TRACEPARENT)]
     )
 
-    (request,) = request_lines(lines)
-    written, inside = lines_of(lines, STEP_LOGGER)
+    (request,) = lines.request_lines()
+    written, inside = lines.of_logger(STEP_LOGGER)
     assert (written["position"], inside["position"]) == ("written", "inside")
     assert inside["parent_span_id"] == request["span_id"]
 
@@ -174,7 +174,7 @@ def test_a_field_named_like_a_span_key_never_reaches_the_line(
 ) -> None:
     _, lines, _ = serve_requests_answered(capsys, [get("/step/timer-named-fields")])
 
-    (line,) = lines_of(lines, STEP_LOGGER)
+    (line,) = lines.of_logger(STEP_LOGGER)
     assert "caller" not in {line["span_id"], line["parent_span_id"]}
 
 
@@ -183,8 +183,9 @@ def test_only_the_closing_lines_carry_the_standards_span_keys(
 ) -> None:
     _, lines, _ = serve_requests_answered(capsys, [get("/trace"), get("/step/ok")])
 
-    closing = [line for line in lines if line["event"] in {REQUEST_EVENT, STEP_EVENT}]
-    others = [line for line in lines if line not in closing]
+    all_lines = lines.all()
+    closing = [line for line in all_lines if line["event"] in {REQUEST_EVENT, STEP_EVENT}]
+    others = [line for line in all_lines if line not in closing]
     assert len(closing) == 3
     assert others
     assert all(CLOSING_LINE_KEYS <= line.keys() for line in closing)
@@ -200,7 +201,7 @@ def _turn(action: str, traceparent: str | None) -> _Turn:
 
 def _play(
     capsys: pytest.CaptureFixture[str], implementation: str, turns: list[_Turn]
-) -> tuple[list[_Turn], list[Line]]:
+) -> tuple[list[_Turn], LogStream]:
     """Send each turn to the served socket; return its answers and every line written."""
     configure("span-service")
     answers: list[_Turn] = []
@@ -212,7 +213,7 @@ def _play(
                 answers.append(json.loads(await websocket.recv()))
 
     serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
-    return answers, json_lines(capsys.readouterr().out)
+    return answers, LogStream(capsys.readouterr().out)
 
 
 @pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
@@ -221,7 +222,7 @@ def test_a_step_in_a_turn_names_the_senders_span_as_its_parent(
 ) -> None:
     answers, lines = _play(capsys, implementation, [_turn("step", INCOMING_TRACEPARENT)])
 
-    (step,) = lines_of(lines, STEP_LOGGER)
+    (step,) = lines.of_logger(STEP_LOGGER)
     assert (step["trace_id"], step["parent_span_id"]) == (INCOMING_TRACE_ID, INCOMING_SPAN_ID)
     assert _span_of_traceparent(answers[0]["traceparent"]) == step["span_id"]
 
@@ -232,10 +233,10 @@ def test_a_step_in_a_turn_without_a_valid_traceparent_names_the_turns_fresh_span
 ) -> None:
     answers, lines = _play(capsys, implementation, [_turn("step", None)])
 
-    (step,) = lines_of(lines, STEP_LOGGER)
+    (step,) = lines.of_logger(STEP_LOGGER)
     assert step["trace_id"] == str(answers[0]["traceparent"]).split("-")[1]
     assert _HEX_SPAN_ID.fullmatch(str(step["parent_span_id"]))
-    (session,) = session_lines(lines)
+    (session,) = lines.session_lines()
     assert step["parent_span_id"] != session["span_id"]
 
 
@@ -257,10 +258,10 @@ def test_a_step_closed_in_another_turn_keeps_its_own_trace(
         ],
     )
 
-    closed, later = lines_of(lines, STEP_LOGGER)
+    closed, later = lines.of_logger(STEP_LOGGER)
     assert (closed["trace_id"], closed["parent_span_id"]) == (INCOMING_TRACE_ID, INCOMING_SPAN_ID)
     assert (later["trace_id"], later["parent_span_id"]) == (other_trace, later_span)
-    assert lines_of(lines, _OPENTELEMETRY_CONTEXT_LOGGER) == []
+    assert lines.of_logger(_OPENTELEMETRY_CONTEXT_LOGGER) == []
 
 
 @pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
@@ -279,7 +280,7 @@ def test_a_step_run_after_one_closed_in_another_turn_belongs_to_the_current_turn
         ],
     )
 
-    closed, later = lines_of(lines, STEP_LOGGER)
+    closed, later = lines.of_logger(STEP_LOGGER)
     assert (closed["trace_id"], closed["parent_span_id"]) == (INCOMING_TRACE_ID, INCOMING_SPAN_ID)
     assert (later["trace_id"], later["parent_span_id"]) == (other_trace, other_span)
 
@@ -290,6 +291,6 @@ def test_a_session_line_names_its_span_and_the_upgrades_span_as_parent_or_null(
 ) -> None:
     _, lines = _play(capsys, implementation, [_turn("step", None)])
 
-    (session,) = session_lines(lines)
+    (session,) = lines.session_lines()
     assert _HEX_SPAN_ID.fullmatch(str(session["span_id"]))
     assert session["parent_span_id"] is None

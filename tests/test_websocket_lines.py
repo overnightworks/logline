@@ -10,6 +10,7 @@ from websockets.exceptions import InvalidHandshake
 
 from logline import Outcome, configure
 from logline.standard import BASE_KEYS, CLOSING_LINE_KEYS
+from logline.testing import LogLine, LogStream
 from tests.support.apps import (
     HOST_CLIENT_IP,
     HOST_ROUTE,
@@ -26,7 +27,6 @@ from tests.support.apps import (
     WEBSOCKET_SILENT_PATH,
     build_app,
 )
-from tests.support.lines import Line, json_lines, lines_of, session_lines
 from tests.support.serving import serve
 from tests.support.standard import assert_carried_only_under_person_fields
 
@@ -57,7 +57,7 @@ async def _try_the_upgrade(url: str) -> None:
 class Session:
     path: str
     client: Client
-    expected: Line
+    expected: LogLine
     app_failure_logged: bool = False
 
 
@@ -162,8 +162,8 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
 
     _serve_sessions([session], implementation, concurrently=False)
 
-    lines = json_lines(capsys.readouterr().out)
-    (line,) = session_lines(lines)
+    logs = LogStream(capsys.readouterr().out)
+    (line,) = logs.session_lines()
     assert session.expected.items() <= line.items()
     allowed = {
         *BASE_KEYS,
@@ -176,8 +176,8 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     }
     assert CLOSING_LINE_KEYS <= line.keys() <= allowed
     assert isinstance(line["duration_ms"], int | float)
-    assert not [line for line in lines if str(line["event"]).startswith("request.")]
-    server_events = {line["event"] for line in lines_of(lines, _UVICORN_LOGGER)}
+    assert not [line for line in logs.all() if str(line["event"]).startswith("request.")]
+    server_events = {line["event"] for line in logs.of_logger(_UVICORN_LOGGER)}
     assert not absent_events & {str(event) for event in server_events}
 
 
@@ -188,7 +188,7 @@ def test_a_websocket_session_line_carries_the_sub_and_the_client_address_only_un
 
     _serve_sessions([_OK_BY_SERVER], _SINGLE_IMPLEMENTATION, concurrently=False)
 
-    (line,) = session_lines(json_lines(capsys.readouterr().out))
+    (line,) = LogStream(capsys.readouterr().out).session_lines()
     assert_carried_only_under_person_fields(line, SUB, HOST_CLIENT_IP)
 
 
@@ -201,13 +201,13 @@ def test_every_line_of_a_websocket_session_carries_the_sessions_trace_id(
 
     _serve_sessions([session], implementation, concurrently=False)
 
-    lines = json_lines(capsys.readouterr().out)
-    (session_line,) = session_lines(lines)
-    (app_line,) = lines_of(lines, SESSION_LOGGER)
+    logs = LogStream(capsys.readouterr().out)
+    (session_line,) = logs.session_lines()
+    (app_line,) = logs.of_logger(SESSION_LOGGER)
     assert app_line["event"] == SESSION_EVENT_IN_APP
     assert isinstance(session_line["trace_id"], str)
     assert session_line["trace_id"] == app_line["trace_id"]
-    failures = [line for line in lines_of(lines, _UVICORN_LOGGER) if line["level"] == "error"]
+    failures = [line for line in logs.of_logger(_UVICORN_LOGGER) if line["level"] == "error"]
     assert [line["trace_id"] for line in failures] == (
         [session_line["trace_id"]] if session.app_failure_logged else []
     )
@@ -222,14 +222,14 @@ def test_concurrent_sessions_each_write_their_own_line(
         [_DENIED, _NOT_ANSWERED, _OK_BY_SERVER] * 2, _SINGLE_IMPLEMENTATION, concurrently=True
     )
 
-    lines = json_lines(capsys.readouterr().out)
-    assert Counter((line["outcome"], line.get("status")) for line in session_lines(lines)) == {
+    logs = LogStream(capsys.readouterr().out)
+    assert Counter((line["outcome"], line.get("status")) for line in logs.session_lines()) == {
         (Outcome.REFUSED, WEBSOCKET_DENIED_STATUS): 2,
         (Outcome.FAILED, 500): 2,
         (Outcome.OK, None): 2,
     }
     assert not [
         line
-        for line in lines_of(lines, _UVICORN_LOGGER)
+        for line in logs.of_logger(_UVICORN_LOGGER)
         if str(line["event"]) in {"websocket_handshake.failed", _REFUSAL_EVENT}
     ]

@@ -13,6 +13,7 @@ from websockets.asyncio.client import connect
 
 from logline import configure, outgoing_headers
 from logline.lifespan import LIFESPAN_LOGGER_NAME
+from logline.testing import LogLine, LogStream, parse_lines
 from logline.trace import current_trace_id, current_traceparent, unit_trace
 from tests.support.apps import BAGGAGE_PATH, HANDLER_BAGGAGE_KEY, WEBSOCKET_TRACE_PATH, build_app
 from tests.support.incoming_trace import (
@@ -21,7 +22,6 @@ from tests.support.incoming_trace import (
     INCOMING_TRACEPARENT,
     TRACEPARENT_PATTERN,
 )
-from tests.support.lines import Line, json_lines, lines_of, request_lines, session_lines
 from tests.support.propagators import SPAN_HEADER, SingleHeaderPropagator
 from tests.support.serving import WEBSOCKET_IMPLEMENTATIONS, serve
 
@@ -59,7 +59,7 @@ def test_an_incoming_traceparent_gives_every_line_of_the_request_its_trace_id(
 
     body = _call(path, traceparent=traceparent, tracestate=_INCOMING_TRACESTATE)
 
-    lines = json_lines(capsys.readouterr().out)
+    lines = parse_lines(capsys.readouterr().out)
     in_request = [
         line for line in lines if line["logger"] not in {"uvicorn.error", LIFESPAN_LOGGER_NAME}
     ]
@@ -89,7 +89,7 @@ def test_without_a_valid_traceparent_the_request_starts_a_new_trace_with_flags_0
 
     body = _call("/trace", **incoming)
 
-    (request_line,) = request_lines(json_lines(capsys.readouterr().out))
+    (request_line,) = LogStream(capsys.readouterr().out).request_lines()
     match = _traceparent(body)
     assert match["trace_id"] == request_line["trace_id"]
     assert int(match["trace_id"], 16) != 0
@@ -115,9 +115,9 @@ def test_the_error_line_of_an_unhandled_exception_carries_the_requests_trace_id(
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    lines = json_lines(capsys.readouterr().out)
-    failures = [line for line in lines_of(lines, "uvicorn.error") if line["level"] == "error"]
-    assert [line["trace_id"] for line in [*failures, *request_lines(lines)]] == [
+    logs = LogStream(capsys.readouterr().out)
+    failures = [line for line in logs.of_logger("uvicorn.error") if line["level"] == "error"]
+    assert [line["trace_id"] for line in [*failures, *logs.request_lines()]] == [
         INCOMING_TRACE_ID,
         INCOMING_TRACE_ID,
     ]
@@ -142,7 +142,7 @@ def test_outside_a_request_there_is_no_trace_to_hand_on(
     structlog.get_logger("tests").info("after the request")
 
     assert outgoing_headers() == {}
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_lines(capsys.readouterr().out)
     assert line["trace_id"] is None
 
 
@@ -209,7 +209,7 @@ def test_with_otel_propagators_none_a_request_starts_a_new_trace_and_hands_nothi
 
     body = _call("/trace", traceparent=INCOMING_TRACEPARENT)
 
-    (request_line,) = request_lines(json_lines(capsys.readouterr().out))
+    (request_line,) = LogStream(capsys.readouterr().out).request_lines()
     assert request_line["trace_id"] not in {None, INCOMING_TRACE_ID}
     assert body["headers"] == {}
 
@@ -223,7 +223,7 @@ def test_a_global_propagator_reading_another_header_than_traceparent_continues_t
 
     body = _call("/trace", **{SPAN_HEADER: f"{INCOMING_TRACE_ID}-{INCOMING_SPAN_ID}"})
 
-    (request_line,) = request_lines(json_lines(capsys.readouterr().out))
+    (request_line,) = LogStream(capsys.readouterr().out).request_lines()
     assert request_line["trace_id"] == INCOMING_TRACE_ID
     assert body["headers"][SPAN_HEADER].startswith(f"{INCOMING_TRACE_ID}-")
 
@@ -247,7 +247,7 @@ def implementation(request: pytest.FixtureRequest) -> str:
 
 def _sessions_upgraded_with(
     capsys: pytest.CaptureFixture[str], implementation: str, upgrades: list[dict[str, str]]
-) -> list[tuple[dict[str, str | dict[str, str]], Line]]:
+) -> list[tuple[dict[str, str | dict[str, str]], LogLine]]:
     """Open the trace socket per upgrade's headers; return each one's frame and session line."""
     configure("trace-service")
     frames: list[dict[str, str | dict[str, str]]] = []
@@ -260,7 +260,7 @@ def _sessions_upgraded_with(
                 await websocket.wait_closed()
 
     serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
-    lines = session_lines(json_lines(capsys.readouterr().out))
+    lines = LogStream(capsys.readouterr().out).session_lines()
     return list(zip(frames, lines, strict=True))
 
 
@@ -321,7 +321,7 @@ def test_two_sessions_without_a_traceparent_get_different_traces(
 
 def _play_turns(
     capsys: pytest.CaptureFixture[str], implementation: str, turns: list[dict[str, str | None]]
-) -> tuple[list[tuple[_Frame, _Frame]], list[Line], Line]:
+) -> tuple[list[tuple[_Frame, _Frame]], list[LogLine], LogLine]:
     """Send each turn to the served socket; return its frames, its lines and the session line."""
     configure("trace-service")
     logger_name = "tests.turns"
@@ -336,9 +336,9 @@ def _play_turns(
                 frames.append((inside, after))
 
     serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
-    lines = json_lines(capsys.readouterr().out)
-    (session_line,) = session_lines(lines)
-    return frames, lines_of(lines, logger_name), session_line
+    logs = LogStream(capsys.readouterr().out)
+    (session_line,) = logs.session_lines()
+    return frames, logs.of_logger(logger_name), session_line
 
 
 def _turn(traceparent: str | None = None, *, failure: str | None = None) -> dict[str, str | None]:

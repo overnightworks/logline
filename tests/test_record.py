@@ -10,8 +10,8 @@ import uvicorn
 from logline import REQUEST_EVENT, configure
 from logline.process_failures import PROCESS_CRASHED, THREAD_CRASHED
 from logline.standard import BASE_KEYS
+from logline.testing import LogLine, parse_lines
 from tests.support.apps import build_app
-from tests.support.lines import Line, json_lines
 from tests.support.serving import serve
 from tests.support.standard import denied_field_names, denied_field_suffixes, event_name_pattern
 
@@ -24,8 +24,8 @@ async def _no_requests(_base_url: str) -> None:
     return None
 
 
-def _logged_lines(capsys: pytest.CaptureFixture[str]) -> list[Line]:
-    return json_lines(capsys.readouterr().out)
+def _logged_lines(capsys: pytest.CaptureFixture[str]) -> list[LogLine]:
+    return parse_lines(capsys.readouterr().out)
 
 
 def test_every_line_of_a_served_request_is_json_in_the_record_shape(
@@ -186,7 +186,7 @@ def test_a_non_finite_float_is_null_on_both_write_paths(
 
     output = capsys.readouterr().out
     assert not {"NaN", "Infinity"} & set(output.replace('"', " ").replace(",", " ").split())
-    by_logger = {line["logger"]: line for line in json_lines(output)}
+    by_logger = {line["logger"]: line for line in parse_lines(output)}
     assert by_logger["tests.structlog"]["ratio"] is None
     assert by_logger["tests.structlog"]["ceiling"] is None
     assert by_logger["tests.stdlib"]["ratio"] is None
@@ -243,7 +243,7 @@ def test_an_exception_renders_as_text_with_its_message_and_without_its_locals(
         emit()
 
     output = capsys.readouterr().out
-    (line,) = json_lines(output)
+    (line,) = parse_lines(output)
     assert isinstance(line["exception"], str)
     assert f"RuntimeError: {_MESSAGE} after 18 characters" in line["exception"]
     assert "raise_holding_a_secret" in line["exception"]
@@ -355,7 +355,7 @@ def test_a_chained_exception_renders_every_type_and_message_in_order(
     except ValueError, ExceptionGroup:
         structlog.get_logger("tests").exception("failed")
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_lines(capsys.readouterr().out)
     text = str(line["exception"])
     positions = [text.index(part) for part in rendered_in_order]
     assert positions == sorted(positions)

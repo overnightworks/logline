@@ -6,7 +6,7 @@ from websockets.asyncio.client import connect
 
 from logline import configure
 from logline.standard import BASE_KEYS
-from tests.support.lines import Line, json_lines, lines_of
+from logline.testing import LogLine, LogStream
 from tests.support.raw_app import HELD_PATH, HELD_SOCKET_PATH, RawApp
 from tests.support.serving import HTTP_IMPLEMENTATIONS, WrittenEvents, serve_with_server
 
@@ -67,8 +67,8 @@ async def _hold_and_stop(
         await written.seen(_WAITING, "background_tasks").wait()
 
 
-def _server_lines(output: str) -> list[Line]:
-    return lines_of(json_lines(output), _UVICORN_LOGGER)
+def _server_lines(output: str) -> list[LogLine]:
+    return LogStream(output).of_logger(_UVICORN_LOGGER)
 
 
 @pytest.mark.parametrize("http", HTTP_IMPLEMENTATIONS)

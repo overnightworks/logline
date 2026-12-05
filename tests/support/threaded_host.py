@@ -8,8 +8,8 @@ import httpx
 import pytest
 
 from logline import RequestLine, StepTimer, configure, unit_trace
+from logline.testing import LogStream
 from tests.support.apps import HOST_CLIENT_IP, HOST_ROUTE, SUB
-from tests.support.lines import Line, json_lines
 from tests.support.outgoing_clients import A_CALLERS_TRACEPARENT
 from tests.support.serving import Call
 from tests.support.serving_in_a_thread import serving_in_a_thread
@@ -161,7 +161,7 @@ class _Host(ThreadingHTTPServer):
 
 def serve_threaded_requests(
     capsys: pytest.CaptureFixture[str], calls: list[Call]
-) -> tuple[str, list[Line]]:
+) -> tuple[str, LogStream]:
     """Serve the host with a real `ThreadingHTTPServer` in a thread, make `calls`, return stdout."""
     configure("request-service")
     server = _Host(("127.0.0.1", 0), _Handler)
@@ -175,4 +175,4 @@ def serve_threaded_requests(
             except httpx.RemoteProtocolError:
                 pass  # a request whose handler raised ends without an answer
     output = capsys.readouterr().out
-    return output, json_lines(output)
+    return output, LogStream(output)
