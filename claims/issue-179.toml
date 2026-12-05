@@ -1,0 +1,8 @@
+claim_id = "83b29538f55d48b9a9bf8b82ae08bd71"
+agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
+role = "builder"
+base = "18b2187846630f7bed8d315bc93327a7e1f77894"
+branch = "claude/issue-179-the-readme-s-standard-tables-are-generat"
+scope = [".github/workflows/ci.yml", "AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "pyproject.toml", "scripts", "src/logline/standard.json", "tests/scripts", "tests/support/standard.py"]
+opened_commit = "64eb056b1be8ffe538dfcdc6f6e2d1b632c38c1b"
+whole_reason = "One generator, its data and the tables it writes change together; split, a table would be generated from data not yet there."
