@@ -595,9 +595,10 @@ The rules for what a covered host logs and how. What a line never carries is [Ne
   record drops a field on the deny list.
 - The deny list, the event-name pattern, the calls and assignments that are a host's own logging setup, the
   record's base keys, the keys of a closing line and the shared fields (`shared_fields`) are the data file
-  `src/logline/standard.json` in the logline package, which owns them; `logline.standard` reads it, except
-  the descriptions and classes of the shared fields, which no module reads. The tables The record and
-  [Shared fields](#shared-fields) are generated from it.
+  `src/logline/standard.json` in the logline package, which owns them; `logline.standard` reads the rules and
+  the names of the base keys, while the `type` and `use` of each key and field and the classes are for people
+  and for readers outside the package. The tables The record and [Shared fields](#shared-fields) are generated
+  from it.
 - Whether the log points, levels and single errors are right is judged by a scheduled audit.
 
 ### Where to log
