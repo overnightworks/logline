@@ -1,8 +1,0 @@
-claim_id = "379677f6083c4e10b93d410ea2449a93"
-agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
-role = "builder"
-base = "18b2187846630f7bed8d315bc93327a7e1f77894"
-branch = "claude/issue-180-logline-removes-its-suppression-comments"
-scope = [".github/workflows/ci.yml", "src/logline/asyncio_records.py", "src/logline/trace.py", "tests"]
-opened_commit = "ed1f3773e1b3047afa69ac01070455d2f95c57a0"
-whole_reason = "Sixteen one-line markers across the tests and two modules; split, each slice would be a few lines with its own review."
