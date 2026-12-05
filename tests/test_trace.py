@@ -1,3 +1,4 @@
+import contextvars
 import json
 import re
 
@@ -11,10 +12,10 @@ from opentelemetry.propagators.composite import CompositePropagator
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from websockets.asyncio.client import connect
 
-from logline import configure, outgoing_headers
+from logline import RequestLine, configure, outgoing_headers
 from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.testing import LogLine, LogStream, parse_lines
-from logline.trace import current_trace_id, current_traceparent, unit_trace
+from logline.trace import current_trace_id, current_traceparent, request_trace, unit_trace
 from tests.support.apps import BAGGAGE_PATH, HANDLER_BAGGAGE_KEY, WEBSOCKET_TRACE_PATH, build_app
 from tests.support.incoming_trace import (
     INCOMING_SPAN_ID,
@@ -402,3 +403,72 @@ def test_a_turn_without_a_valid_traceparent_starts_a_new_trace_with_flags_00(
     assert lines[0]["trace_id"] == match["trace_id"]
     assert int(match["trace_id"], 16) != 0
     assert match["flags"] == "00"
+
+
+def test_a_request_trace_that_raises_detaches_its_context_for_subsequent_work(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure("trace-service")
+    logger = structlog.get_logger("tests.trace_leak")
+
+    def run() -> None:
+        try:
+            with request_trace([("traceparent", INCOMING_TRACEPARENT)]):
+                raise RuntimeError("request failed")
+        except RuntimeError:
+            logger.error("handling.failed")
+            assert outgoing_headers() == {}
+            assert current_traceparent() is None
+
+        assert current_trace_id() is None
+        assert current_traceparent() is None
+        assert outgoing_headers() == {}
+        logger.info("subsequent.work")
+
+        try:
+            raise ValueError("unrelated")
+        except ValueError:
+            assert current_trace_id() is None
+
+        with request_trace([]):
+            assert current_trace_id() not in {None, INCOMING_TRACE_ID}
+
+    contextvars.Context().run(run)
+
+    lines = LogStream(capsys.readouterr().out).of_logger("tests.trace_leak")
+    assert [(line["event"], line["trace_id"]) for line in lines] == [
+        ("handling.failed", INCOMING_TRACE_ID),
+        ("subsequent.work", None),
+    ]
+
+
+def test_a_request_line_that_raises_does_not_stack_its_trace_onto_a_later_request(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure("trace-service")
+    logger = structlog.get_logger("tests.request_line_leak")
+
+    def failing_request() -> None:
+        with RequestLine("GET", [("traceparent", INCOMING_TRACEPARENT)]):
+            raise RuntimeError("request failed")
+
+    def run() -> None:
+        with pytest.raises(RuntimeError):
+            failing_request()
+        logger.info("between.requests")
+        with RequestLine("GET", []) as line:
+            line.set_status(200)
+
+    contextvars.Context().run(run)
+
+    logs = LogStream(capsys.readouterr().out)
+    first, second = logs.request_lines()
+    (between,) = logs.of_logger("tests.request_line_leak")
+    assert (first["trace_id"], first["parent_span_id"], first["outcome"]) == (
+        INCOMING_TRACE_ID,
+        INCOMING_SPAN_ID,
+        "failed",
+    )
+    assert between["trace_id"] is None
+    assert second["trace_id"] not in {None, INCOMING_TRACE_ID}
+    assert second["parent_span_id"] is None

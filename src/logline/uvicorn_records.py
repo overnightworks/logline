@@ -5,7 +5,7 @@ import logging
 from dataclasses import dataclass
 
 from logline.record import logged_exception_type_name
-from logline.websocket import in_owned_session
+from logline.websocket import owns_upgrade_refusal
 
 __all__: list[str] = []
 
@@ -161,7 +161,7 @@ def _is_redundant(record: logging.LogRecord) -> bool:
     owns it; a refusal outside any session, such as a malformed upgrade, has no session line.
     """
     if record.msg == _WEBSOCKETS_REFUSAL_TEMPLATE:
-        return in_owned_session()
+        return owns_upgrade_refusal(_first_integer_argument(record))
     return isinstance(record.msg, str) and record.msg in _DROPPED_TEMPLATES
 
 

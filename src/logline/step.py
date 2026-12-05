@@ -16,7 +16,7 @@ from typing import NamedTuple
 from opentelemetry.context import Context, get_current
 
 from logline.standard import CLOSING_LINE_KEYS
-from logline.trace import attached, enter_span, leave_span, open_step_span, span_fields
+from logline.trace import EnteredSpan, attached, enter_span, leave_span, open_step_span, span_fields
 
 __all__: list[str] = []
 
@@ -31,10 +31,10 @@ _RECORD_ATTRIBUTES = frozenset(vars(logging.makeLogRecord({}))) | {"message", "a
 
 
 class _BlockSpan(NamedTuple):
-    """The span a block opened and the context it replaced."""
+    """The span a block opened and the entry handle that restores what it replaced."""
 
     span: Context
-    previous: Context
+    entered: EnteredSpan
 
 
 class Outcome(StrEnum):
@@ -231,7 +231,7 @@ class StepTimer:
             self._write_line(exc)
         finally:
             if self._block_span is not None:
-                leave_span(*self._block_span)
+                leave_span(self._block_span.entered)
 
     def _write_line(self, exc: BaseException | None, *, cancelled: bool = False) -> None:
         if self._written:
