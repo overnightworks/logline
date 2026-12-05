@@ -85,6 +85,7 @@ DEP004 = ["httpx", "httpx2", "websockets"]
 include = [
     "src/logline",
     "tests",
+    "scripts",
 ]
 pythonVersion = "3.14"
 

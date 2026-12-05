@@ -10,7 +10,7 @@ denied_field_names: tuple[str, ...] = tuple(sorted(_RULES["denied_field_names"])
 denied_field_suffixes: tuple[str, ...] = tuple(_RULES["denied_field_suffixes"])
 event_name_pattern = EVENT_NAME_PATTERN
 person_field_names: frozenset[str] = frozenset(
-    name for name, field in _RULES["shared_fields"].items() if field["class"] == "person"
+    name for name, field in _RULES["shared_fields"].items() if field.get("class") == "person"
 )
 
 
