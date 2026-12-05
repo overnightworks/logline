@@ -2,7 +2,9 @@
 
 import secrets
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
+from contextvars import Token
+from types import TracebackType
 from typing import cast
 
 from opentelemetry import context, propagate, trace
@@ -79,8 +81,30 @@ def _child_context(parent: trace.SpanContext) -> context.Context:
     return _with_span(span_context, parent_span_id)
 
 
-@contextmanager
-def request_trace(raw_headers: HeaderPairs) -> Iterator[context.Context]:
+class _AttachedRequestTrace(AbstractContextManager[context.Context]):
+    """Attaches the request's trace on entry and detaches it when the block ends without error."""
+
+    _token: Token[context.Context]
+
+    def __init__(self, raw_headers: HeaderPairs) -> None:
+        self._raw_headers = raw_headers
+
+    def __enter__(self) -> context.Context:
+        span = _child_context(_incoming_span(_trace_headers(self._raw_headers)))
+        self._token = context.attach(span)
+        return span
+
+    def __exit__(
+        self,
+        exception_type: type[BaseException] | None,
+        exception: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        if exception_type is None:
+            context.detach(self._token)
+
+
+def request_trace(raw_headers: HeaderPairs) -> AbstractContextManager[context.Context]:
     """Run the block inside the request's trace: the incoming one, else a new one.
 
     `raw_headers` are (name, value) pairs of text, as a standard-library server hands them over, or
@@ -92,10 +116,7 @@ def request_trace(raw_headers: HeaderPairs) -> Iterator[context.Context]:
     An exception that leaves the block leaves the trace attached: the server writes its error line
     after the block, in the same task, and that line belongs to this trace.
     """
-    span = _child_context(_incoming_span(_trace_headers(raw_headers)))
-    token = context.attach(span)
-    yield span  # NOSONAR(S9152) an exception skips the detach on purpose, see the docstring
-    context.detach(token)
+    return _AttachedRequestTrace(raw_headers)
 
 
 @contextmanager
