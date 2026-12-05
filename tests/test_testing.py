@@ -368,9 +368,12 @@ def test_await_for_returns_immediately_wakes_from_thread_and_times_out() -> None
             thread.join()
             assert len(matched) == 2
 
-            with pytest.raises(TimeoutError):
+            async def wait_past_deadline() -> None:
                 async with asyncio.timeout(0.01):
                     await logs.await_for("missing.event", logger="app.b", count=1)
+
+            with pytest.raises(TimeoutError):
+                await wait_past_deadline()
 
     asyncio.run(exercise())
 
