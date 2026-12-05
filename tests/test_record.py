@@ -257,15 +257,10 @@ def _raise_with_a_cause() -> None:
         raise ValueError(_MESSAGE) from cause
 
 
-def _raise_the_message() -> None:
-    raise ValueError(_MESSAGE)
-
-
 def _raise_during_handling() -> None:
-    try:
-        raise KeyError(_CAUSE_MESSAGE)
-    except KeyError:
-        _raise_the_message()
+    error = ValueError(_MESSAGE)
+    error.__context__ = KeyError(_CAUSE_MESSAGE)
+    raise error
 
 
 def _raise_with_the_context_suppressed() -> None:
