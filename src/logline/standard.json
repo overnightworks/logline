@@ -48,7 +48,7 @@
     },
     "first_output_ms": { "type": "number", "use": "the time to the first output, streaming steps only" },
     "outcome": { "type": "an `Outcome` value (The helpers)", "use": "on every `.ended` line" },
-    "span_id": { "type": "16 hex digits", "use": "the span a closing line is" },
+    "span_id": { "type": "16 hex digits, `null` for none", "use": "the span a closing line is" },
     "parent_span_id": { "type": "16 hex digits, `null` for none", "use": "the span that started it" },
     "reason": {
       "type": "code from a closed set in the app",

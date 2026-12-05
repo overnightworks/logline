@@ -685,7 +685,7 @@ from a closed set.
 | `duration_ms` | number | the step's start to the line's `ts`, on a monotonic clock, each process measuring its own |
 | `first_output_ms` | number | the time to the first output, streaming steps only |
 | `outcome` | an `Outcome` value (The helpers) | on every `.ended` line |
-| `span_id` | 16 hex digits | the span a closing line is |
+| `span_id` | 16 hex digits, `null` for none | the span a closing line is |
 | `parent_span_id` | 16 hex digits, `null` for none | the span that started it |
 | `reason` | code from a closed set in the app | why it was refused, failed or ended |
 | `error_type` | string | the exception's class name |
