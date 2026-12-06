@@ -1,3 +1,4 @@
+import importlib
 import io
 import subprocess
 import sys
@@ -7,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from logline.standard import BASE_KEYS
+from logline.standard import BASE_KEYS, OWN_SETUP_ASSIGNMENTS
 from logline.testing import LogStream, configured
 from tests.support.failing_process import SECRET, Leaky
 from tests.support.loggers import CapturedLogs
@@ -131,6 +132,26 @@ def test_leaving_the_block_restores_the_hooks_the_host_had() -> None:
         assert all(inside is not host for inside, host in zip(_hooks(), before, strict=True))
 
     assert before == _hooks()
+
+
+def _callables_by_name(module_names: set[str]) -> dict[str, object]:
+    return {
+        f"{module_name}.{attribute}": value
+        for module_name in module_names
+        for attribute, value in vars(importlib.import_module(module_name)).items()
+        if callable(value)
+    }
+
+
+def test_configuring_replaces_exactly_the_hooks_logline_check_refuses_to_assign() -> None:
+    module_names = {name.rpartition(".")[0] for name in OWN_SETUP_ASSIGNMENTS}
+    before = _callables_by_name(module_names)
+
+    with configured("owners"):
+        inside = _callables_by_name(module_names)
+
+    replaced = {name for name, hook in before.items() if inside[name] is not hook}
+    assert replaced == OWN_SETUP_ASSIGNMENTS
 
 
 def test_the_unraisable_hook_writes_an_error_line_in_process(
