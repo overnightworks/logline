@@ -348,6 +348,11 @@ def _log_inside_the_session() -> None:
 
 
 def _add_websocket_route(app: FastAPI) -> None:
+    _add_websocket_ending_routes(app)
+    _add_websocket_failing_routes(app)
+
+
+def _add_websocket_ending_routes(app: FastAPI) -> None:
     @app.websocket(WEBSOCKET_SERVER_CLOSES_PATH)
     async def socket(websocket: WebSocket) -> None:
         _log_inside_the_session()
@@ -373,6 +378,8 @@ def _add_websocket_route(app: FastAPI) -> None:
         _log_inside_the_session()
         return
 
+
+def _add_websocket_failing_routes(app: FastAPI) -> None:
     @app.websocket(WEBSOCKET_RAISES_PATH)
     async def failing_socket(websocket: WebSocket) -> None:
         _log_inside_the_session()
