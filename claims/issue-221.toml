@@ -1,0 +1,8 @@
+claim_id = "961e2d0da2e540d68604d00b1051ffc0"
+agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
+role = "builder"
+base = "ed8d7ca513baf562e9c91b16fc3558413ee07287"
+branch = "claude/issue-221-the-public-names-its-library-declaration"
+scope = ["README.md", "src/logline/testing.py", "tests/support", "tests/test_outgoing_trace.py", "tests/test_step_spans.py", "tests/test_testing.py", "tests/test_trace.py", "tests/test_websocket_lines.py"]
+opened_commit = "ee382ed74ac37cd55e7ca3b06fd874940dd19bd8"
+whole_reason = "One method moves from the test kit to tests/support, and every test module that calls it changes in the same commit."
