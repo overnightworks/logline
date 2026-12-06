@@ -7,7 +7,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable, Iterator
-from concurrent.futures import InterpreterPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import Future, InterpreterPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from types import ModuleType
 from urllib.parse import urlsplit
@@ -20,7 +20,6 @@ import urllib3
 import uvicorn
 import websockets.asyncio.client
 import websockets.client
-from botocore.exceptions import HTTPClientError
 from opentelemetry.propagate import set_global_textmap
 from websockets.exceptions import ConnectionClosedError
 
@@ -32,12 +31,15 @@ from tests.support.loggers import CapturedLogs
 from tests.support.outgoing_clients import (
     A_CALLERS_TRACE_ID,
     A_CALLERS_TRACEPARENT,
+    BOTOCORE_HTTP_CLIENT_ERROR,
     CLIENTS,
     SCOPES,
     TRACEPARENT,
     TRACESTATE,
     TRANSFERS,
+    Call,
     EchoServer,
+    TraceScope,
     inside_a_request,
     inside_a_step,
     inside_a_turn,
@@ -47,7 +49,7 @@ from tests.support.serving import serve
 from tests.support.step_routes import STEP_LOGGER
 
 # What a client raises when the propagator fails: its own error, or the way it wraps one.
-_PROPAGATOR_FAILURES = (PropagatorFailure, ConnectionClosedError, HTTPClientError)
+_PROPAGATOR_FAILURES = (PropagatorFailure, ConnectionClosedError, BOTOCORE_HTTP_CLIENT_ERROR)
 _HIDDEN_CLIENTS_HOST = Path(__file__).parent / "support" / "hidden_clients_host.py"
 _INHERITED_CONTEXT_HOST = Path(__file__).parent / "support" / "inherited_context_host.py"
 _ALL_CLIENTS = pytest.mark.parametrize("call", CLIENTS.values(), ids=CLIENTS.keys())
@@ -62,7 +64,7 @@ def configured_host() -> None:
 @_ALL_CLIENTS
 @pytest.mark.parametrize("scope", SCOPES.values(), ids=SCOPES.keys())
 def test_a_call_inside_a_trace_carries_the_headers_outgoing_headers_gives(
-    echo: EchoServer, call, scope
+    echo: EchoServer, call: Call, scope: TraceScope
 ) -> None:
     with scope():
         expected = outgoing_headers()
@@ -75,7 +77,7 @@ def test_a_call_inside_a_trace_carries_the_headers_outgoing_headers_gives(
 
 
 @_ALL_CLIENTS
-def test_a_call_outside_a_trace_carries_no_trace(echo: EchoServer, call) -> None:
+def test_a_call_outside_a_trace_carries_no_trace(echo: EchoServer, call: Call) -> None:
     call(echo.url, {})
 
     assert TRACEPARENT not in echo.last
@@ -84,7 +86,7 @@ def test_a_call_outside_a_trace_carries_no_trace(echo: EchoServer, call) -> None
 
 @_ALL_CLIENTS
 def test_a_call_that_carries_a_traceparent_keeps_it_and_gets_no_tracestate(
-    echo: EchoServer, call
+    echo: EchoServer, call: Call
 ) -> None:
     with inside_a_request():
         call(echo.url, {"Traceparent": A_CALLERS_TRACEPARENT})
@@ -94,7 +96,7 @@ def test_a_call_that_carries_a_traceparent_keeps_it_and_gets_no_tracestate(
 
 
 @_ALL_CLIENTS
-def test_a_call_that_carries_both_headers_keeps_both(echo: EchoServer, call) -> None:
+def test_a_call_that_carries_both_headers_keeps_both(echo: EchoServer, call: Call) -> None:
     with inside_a_request():
         call(echo.url, {TRACEPARENT: A_CALLERS_TRACEPARENT, TRACESTATE: "vendor=callers"})
 
@@ -143,7 +145,7 @@ def test_a_header_name_put_as_bytes_counts_as_the_callers(echo: EchoServer) -> N
 
 @_ALL_CLIENTS
 def test_with_otel_propagators_none_a_call_carries_no_trace(
-    host_with_otel_propagators_none: None, echo: EchoServer, call
+    host_with_otel_propagators_none: None, echo: EchoServer, call: Call
 ) -> None:
     configure("outgoing-service")
 
@@ -196,7 +198,7 @@ def test_a_second_configure_adds_no_carrier_keeps_a_hosts_wrapper_and_writes_no_
     echo: EchoServer,
     client_class: type,
     methods: tuple[str, ...],
-    call,
+    call: Call,
 ) -> None:
     last_method = methods[-1]
     inner = getattr(client_class, last_method)
@@ -227,7 +229,7 @@ def _causes(error: BaseException) -> Iterator[BaseException]:
 
 @_ALL_CLIENTS
 def test_a_propagator_that_raises_fails_the_request_and_nothing_is_sent(
-    echo: EchoServer, call
+    echo: EchoServer, call: Call
 ) -> None:
     with inside_a_request():
         set_global_textmap(RaisingPropagator())
@@ -365,7 +367,7 @@ def test_items_on_several_workers_each_carry_the_trace_they_were_submitted_in(
         CLIENTS["http.client"](echo.url, {"x-item": item})
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = []
+        futures: list[Future[None]] = []
         for name, traceparent in (
             ("first", INCOMING_TRACEPARENT),
             ("second", A_CALLERS_TRACEPARENT),

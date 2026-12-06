@@ -143,13 +143,6 @@ class RequestLine:
     ) -> None:
         self._open(method, request_trace(headers), ip)
 
-    @classmethod
-    def _of_scope(cls, scope: Scope) -> RequestLine:
-        """The middleware's line: the scope's byte header pairs are no public parameter."""
-        line = cls.__new__(cls)
-        line._open(scope["method"], request_trace(scope["headers"]), _client_host(scope))
-        return line
-
     def _open(self, method: str, trace: AbstractContextManager[Context], ip: str | None) -> None:
         self._method = _method_code(method)
         self._record = _RequestRecord(sub=None, ip=ip, route=None)
@@ -212,6 +205,17 @@ class RequestLine:
             )
 
 
+class _ScopeRequestLine(RequestLine):
+    """The middleware's line: the scope's byte header pairs are no public parameter."""
+
+    def __init__(self, scope: Scope) -> None:
+        self._open(scope["method"], request_trace(scope["headers"]), _client_host(scope))
+        _share_record(scope, self._record)
+
+    def note_framework_route(self, scope: Scope) -> None:
+        _note_framework_route(scope, self._record)
+
+
 def _outcome_of_exception(exception_type: type[BaseException] | None) -> Outcome | None:
     return None if exception_type is None else outcome_of_raised(exception_type)
 
@@ -241,23 +245,21 @@ class RequestLineMiddleware:
                 await self._app(scope, receive, send)
 
     async def _write_request_line(self, scope: Scope, receive: Receive, send: Send) -> None:
-        line = RequestLine._of_scope(scope)
-        record = line._record  # the per-scope record is RequestLine's own, shared with the setters
-        _share_record(scope, record)
+        line = _ScopeRequestLine(scope)
 
         async def send_noting_status(message: Message) -> None:
             if message["type"] == "http.response.start":
                 line.set_status(message["status"])
             await send(message)
             if message["type"] == "http.response.body" and not message.get("more_body", False):
-                _note_framework_route(scope, record)
+                line.note_framework_route(scope)
                 line.end()
 
         with line:
             try:
                 await self._app(scope, receive, send_noting_status)
             finally:
-                _note_framework_route(scope, record)
+                line.note_framework_route(scope)
 
     async def _write_session_line(self, scope: Scope, receive: Receive, send: Send) -> None:
         record = _open_record(scope)

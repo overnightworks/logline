@@ -2,29 +2,27 @@
 
 import asyncio
 import http.client
+import importlib
 import io
 import logging
 import tempfile
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import contextmanager, suppress
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
 
-import boto3
-import botocore.session
 import httpx
 import httpx2
 import pytest
 import urllib3
 import websockets.asyncio.client
 import websockets.sync.client
-from botocore.awsrequest import AWSRequest
 from websockets.exceptions import InvalidStatus
 
 from logline import StepTimer, unit_trace
@@ -35,8 +33,48 @@ from tests.support.step_routes import STEP_EVENT, STEP_LOGGER
 
 type Headers = dict[str, str]
 type Call = Callable[[str, Headers], None]
+type TraceScope = Callable[[], AbstractContextManager[None]]
 type Transfer = Callable[[str], None]
 type ReceivedHeaders = dict[str, list[str]]
+
+
+class _AWSHeaders(Protocol):
+    def add_header(self, key: str, value: str) -> None: ...
+
+
+class _AWSRequest(Protocol):
+    @property
+    def headers(self) -> _AWSHeaders: ...
+
+
+class _EventEmitter(Protocol):
+    def register(self, event_name: str, handler: Callable[..., None]) -> None: ...
+
+
+class _ClientMeta(Protocol):
+    @property
+    def events(self) -> _EventEmitter: ...
+
+
+class _BotocoreS3Client(Protocol):
+    @property
+    def meta(self) -> _ClientMeta: ...
+    def head_bucket(self, *, Bucket: str) -> object: ...
+
+
+class _Boto3S3Client(Protocol):
+    def upload_file(self, filename: str, bucket: str, key: str) -> None: ...
+    def download_file(self, bucket: str, key: str, filename: str) -> None: ...
+    def upload_fileobj(self, fileobj: io.BytesIO, bucket: str, key: str) -> None: ...
+    def download_fileobj(self, bucket: str, key: str, fileobj: io.BytesIO) -> None: ...
+
+
+# boto3 and botocore ship no type stubs; load them once behind narrow Protocols here.
+_BOTO3 = importlib.import_module("boto3")
+_BOTOCORE_SESSION = importlib.import_module("botocore.session")
+BOTOCORE_HTTP_CLIENT_ERROR: type[Exception] = importlib.import_module(
+    "botocore.exceptions"
+).HTTPClientError
 
 TRACEPARENT = "traceparent"
 TRACESTATE = "tracestate"
@@ -57,7 +95,7 @@ class Received:
 @dataclass
 class EchoServer:
     url: str
-    received: list[Received] = field(default_factory=list)
+    received: list[Received] = field(default_factory=list[Received])
 
     @property
     def last(self) -> ReceivedHeaders:
@@ -123,15 +161,18 @@ def _with_urllib3(url: str, headers: Headers) -> None:
 
 
 def _with_botocore(url: str, headers: Headers) -> None:
-    client = botocore.session.get_session().create_client(
-        "s3",
-        endpoint_url=url,
-        region_name="us-east-1",
-        aws_access_key_id="dummy-key-id",
-        aws_secret_access_key="dummy-secret",
+    client = cast(
+        _BotocoreS3Client,
+        _BOTOCORE_SESSION.get_session().create_client(
+            "s3",
+            endpoint_url=url,
+            region_name="us-east-1",
+            aws_access_key_id="dummy-key-id",
+            aws_secret_access_key="dummy-secret",
+        ),
     )
 
-    def add_caller_headers(request: AWSRequest, **_: object) -> None:
+    def add_caller_headers(request: _AWSRequest, **_: object) -> None:
         for name, value in headers.items():
             request.headers.add_header(name, value)
 
@@ -223,13 +264,16 @@ CLIENTS: dict[str, Call] = {
 }
 
 
-def _s3_client(url: str) -> Any:
-    return boto3.client(
-        "s3",
-        endpoint_url=url,
-        region_name="us-east-1",
-        aws_access_key_id="dummy-key-id",
-        aws_secret_access_key="dummy-secret",
+def _s3_client(url: str) -> _Boto3S3Client:
+    return cast(
+        _Boto3S3Client,
+        _BOTO3.client(
+            "s3",
+            endpoint_url=url,
+            region_name="us-east-1",
+            aws_access_key_id="dummy-key-id",
+            aws_secret_access_key="dummy-secret",
+        ),
     )
 
 
@@ -264,22 +308,26 @@ TRANSFERS: dict[str, tuple[Transfer, set[str]]] = {
 
 
 @contextmanager
-def inside_a_request() -> Iterator[None]:
+def inside_a_request() -> Generator[None]:
     with request_trace([(TRACEPARENT, INCOMING_TRACEPARENT), (TRACESTATE, INCOMING_TRACESTATE)]):
         yield
 
 
 @contextmanager
-def inside_a_step() -> Iterator[None]:
+def inside_a_step() -> Generator[None]:
     with inside_a_request(), StepTimer(STEP_EVENT, logging.getLogger(STEP_LOGGER)):
         yield
 
 
 @contextmanager
-def inside_a_turn() -> Iterator[None]:
+def inside_a_turn() -> Generator[None]:
     with unit_trace(INCOMING_TRACEPARENT):
         yield
 
 
 # Each way a trace is current, by a name that is its test id.
-SCOPES = {"request": inside_a_request, "step": inside_a_step, "turn": inside_a_turn}
+SCOPES: dict[str, TraceScope] = {
+    "request": inside_a_request,
+    "step": inside_a_step,
+    "turn": inside_a_turn,
+}

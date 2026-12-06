@@ -1,7 +1,7 @@
 """W3C trace context. OpenTelemetry's context is the one owner of the running request's trace."""
 
 import secrets
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import Token
 from types import TracebackType
@@ -120,7 +120,7 @@ def request_trace(raw_headers: HeaderPairs) -> AbstractContextManager[context.Co
 
 
 @contextmanager
-def unit_trace(traceparent: str | None) -> Iterator[None]:
+def unit_trace(traceparent: str | None) -> Generator[None]:
     """Run the block inside a unit's trace, such as a WebSocket turn: the incoming one or a new one.
 
     `traceparent` is the incoming message's value, or None. A valid one is continued as it is: the
@@ -165,7 +165,7 @@ def leave_span(span: context.Context, previous: context.Context) -> None:
 
 
 @contextmanager
-def attached(span: context.Context | None) -> Iterator[None]:
+def attached(span: context.Context | None) -> Generator[None]:
     """Run the block, such as one log call, with `span` current, attached and detached here.
 
     With None the block runs in the context it finds.
@@ -194,7 +194,7 @@ def _span_fields(span: context.Context | None) -> dict[str, str | None]:
 @contextmanager
 def closing_line(
     span: context.Context | None, outside_trace: context.Context | None = None
-) -> Iterator[dict[str, str | None]]:
+) -> Generator[dict[str, str | None]]:
     """Run the block that writes a closing line with `span` attached; it yields the line's span ids.
 
     The yielded `span_id` and `parent_span_id` go into the line as its fields, so the line's

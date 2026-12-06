@@ -59,6 +59,8 @@ class _Session:
                 self.close_code = message.get("code", _DEFAULT_CLOSE_CODE_SENT)
             case "websocket.close":
                 self.answer_status = _STATUS_OF_CLOSE_BEFORE_ACCEPT
+            case _:
+                pass
 
     def end(self) -> SessionEnd:
         if self.accepted:

@@ -7,8 +7,9 @@ import asyncio
 import json
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from typing import cast
 
 from logline.configuration import TextSink, apply_configuration, restoring_configuration
 from logline.request import REQUEST_EVENT, REQUEST_LOGGER_NAME, WEBSOCKET_EVENT
@@ -35,7 +36,7 @@ def parse_lines(text: str, *, strict: bool = True) -> list[LogLine]:
         parsed = json.loads(raw)
         if not isinstance(parsed, dict):
             raise ValueError(f"Expected a JSON object log line, got {type(parsed).__name__}")
-        lines.append(parsed)
+        lines.append(cast(LogLine, parsed))
     return lines
 
 
@@ -149,15 +150,22 @@ class LogStream:
 class _StreamSink:
     """Adapter handing `logging.StreamHandler` writes into a `LogStream`."""
 
-    def __init__(self, stream: LogStream) -> None:
-        self._stream = stream
+    def __init__(self, append: Callable[[str], None]) -> None:
+        self._append = append
 
     def write(self, text: str, /) -> int:
-        self._stream._append(text)
+        self._append(text)
         return len(text)
 
     def flush(self) -> None:
         """Required by `logging.StreamHandler`; writes are appended immediately."""
+
+
+class _CapturedLogStream(LogStream):
+    @classmethod
+    def open(cls) -> tuple[LogStream, TextSink]:
+        stream = cls()
+        return stream, _StreamSink(stream._append)
 
 
 @contextmanager
@@ -166,14 +174,14 @@ def _configured_with(
     *,
     stream: TextSink | None = None,
     level: int | str | None = None,
-) -> Iterator[None]:
+) -> Generator[None]:
     with restoring_configuration():
         apply_configuration(service, stream=stream, level=level)
         yield
 
 
 @contextmanager
-def configured(service: str) -> Iterator[None]:
+def configured(service: str) -> Generator[None]:
     """Call `configure(service)`, and on exit restore the logging state it changed.
 
     Restored are the handlers, filters, level and propagation of the root logger and of uvicorn's,
@@ -191,7 +199,7 @@ def configured(service: str) -> Iterator[None]:
 
 
 @contextmanager
-def captured(service: str, *, level: int | str | None = None) -> Iterator[LogStream]:
+def captured(service: str, *, level: int | str | None = None) -> Generator[LogStream]:
     """Run with logline configured for `service`, capturing its JSON lines in a `LogStream`.
 
     Restores every logging setting `configured` restores on exit. The root handler writes
@@ -199,6 +207,6 @@ def captured(service: str, *, level: int | str | None = None) -> Iterator[LogStr
     identically inside fixtures, threads and nested blocks. Pass `level` (a logging integer or
     level name such as `"debug"`) to override `LOG_LEVEL` for the block.
     """
-    stream = LogStream()
-    with _configured_with(service, stream=_StreamSink(stream), level=level):
+    stream, sink = _CapturedLogStream.open()
+    with _configured_with(service, stream=sink, level=level):
         yield stream

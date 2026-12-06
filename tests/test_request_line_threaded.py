@@ -102,7 +102,7 @@ def test_a_threaded_host_starts_a_new_trace_for_a_request_without_one(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # One server per request: two requests of one server may write their lines in either order.
-    traces = []
+    traces: list[tuple[object, object]] = []
     for _ in range(2):
         _, lines = serve_threaded_requests(capsys, [get(LOGGING_PATH)])
         (inside,) = lines.of_logger(HOST_LOGGER)

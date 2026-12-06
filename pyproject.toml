@@ -88,6 +88,7 @@ include = [
     "scripts",
 ]
 pythonVersion = "3.14"
+typeCheckingMode = "strict"
 
 [tool.uv]
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/logline/__init__.py" }]

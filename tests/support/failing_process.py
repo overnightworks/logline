@@ -75,3 +75,5 @@ if __name__ == "__main__":
         case "unraisable_at_teardown":
             # Python cleans a module global up only while the interpreter shuts down.
             _HELD_UNTIL_TEARDOWN = Leaky()
+        case scenario:
+            raise ValueError(f"unknown scenario: {scenario!r}")

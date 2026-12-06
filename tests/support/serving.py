@@ -103,7 +103,7 @@ class WrittenEvents(logging.Handler):
 class Call:
     path: str
     method: str = "GET"
-    headers: dict[str, str] = field(default_factory=dict)
+    headers: dict[str, str] = field(default_factory=dict[str, str])
     content: bytes = b""
 
 

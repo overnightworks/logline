@@ -1,7 +1,7 @@
 import asyncio
 import contextlib
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -27,7 +27,7 @@ type App = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 def _starlette_app(*, fail_at_startup: bool) -> FastAPI:
     @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         if fail_at_startup:
             raise RuntimeError(_FAILURE_MESSAGE)
         yield

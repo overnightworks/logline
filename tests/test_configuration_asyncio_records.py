@@ -383,6 +383,8 @@ class _FailuresLeftBehind:
             case "/collect":
                 self._kept.clear()
                 gc.collect()
+            case other:
+                raise AssertionError(f"unexpected path: {other!r}")
         await send({"type": "http.response.start", "status": 200, "headers": []})
         await send({"type": "http.response.body", "body": b""})
 
