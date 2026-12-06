@@ -22,7 +22,10 @@ class SingleHeaderPropagator(TextMapPropagator):
         return {SPAN_HEADER}
 
     def extract(
-        self, carrier: CarrierT, context: Context | None = None, getter: Getter = default_getter
+        self,
+        carrier: CarrierT,
+        context: Context | None = None,
+        getter: Getter[CarrierT] = default_getter,
     ) -> Context:
         values = getter.get(carrier, SPAN_HEADER)
         if not values:
@@ -34,7 +37,10 @@ class SingleHeaderPropagator(TextMapPropagator):
         return trace.set_span_in_context(trace.NonRecordingSpan(span_context), context)
 
     def inject(
-        self, carrier: CarrierT, context: Context | None = None, setter: Setter = default_setter
+        self,
+        carrier: CarrierT,
+        context: Context | None = None,
+        setter: Setter[CarrierT] = default_setter,
     ) -> None:
         span_context = trace.get_current_span(context).get_span_context()
         if span_context.is_valid:
@@ -55,11 +61,17 @@ class RaisingPropagator(TextMapPropagator):
         return {"traceparent"}
 
     def extract(
-        self, carrier: CarrierT, context: Context | None = None, getter: Getter = default_getter
+        self,
+        carrier: CarrierT,
+        context: Context | None = None,
+        getter: Getter[CarrierT] = default_getter,
     ) -> Context:
         return context or Context()
 
     def inject(
-        self, carrier: CarrierT, context: Context | None = None, setter: Setter = default_setter
+        self,
+        carrier: CarrierT,
+        context: Context | None = None,
+        setter: Setter[CarrierT] = default_setter,
     ) -> None:
         raise PropagatorFailure

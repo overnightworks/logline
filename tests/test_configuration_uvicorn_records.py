@@ -494,7 +494,7 @@ def test_an_app_without_a_lifespan_logs_one_literal_line(
 ) -> None:
     configure("uvicorn-service")
 
-    serve(uvicorn.Config(RawApp(), log_config=None), _no_exercise)
+    serve(uvicorn.Config(RawApp(), log_config=None))
 
     lines = captured_logs().of_logger(_UVICORN_LOGGER)
     assert "app_lifespan.unsupported" in [line["event"] for line in lines]
@@ -505,10 +505,6 @@ def test_an_app_without_a_lifespan_logs_one_literal_line(
         "server_shutdown.started",
         "server_process.finished",
     }
-
-
-async def _no_exercise(_base_url: str) -> None:
-    return
 
 
 @pytest.mark.parametrize("http", HTTP_IMPLEMENTATIONS)

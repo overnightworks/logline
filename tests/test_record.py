@@ -21,10 +21,6 @@ _MESSAGE = "visible message"
 _CAUSE_MESSAGE = "inner cause message"
 
 
-async def _no_requests(_base_url: str) -> None:
-    return None
-
-
 def test_every_line_of_a_served_request_is_json_in_the_record_shape(
     captured_logs: CapturedLogs,
 ) -> None:
@@ -193,7 +189,7 @@ def test_a_non_finite_float_is_null_on_both_write_paths(
 def test_a_uvicorn_line_carries_no_color_message(captured_logs: CapturedLogs) -> None:
     configure("honest")
 
-    serve(uvicorn.Config(build_app(), log_config=None), _no_requests)
+    serve(uvicorn.Config(build_app(), log_config=None))
 
     startup = [line for line in captured_logs().all() if line["logger"] == "uvicorn.error"]
     assert startup

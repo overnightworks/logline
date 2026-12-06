@@ -73,12 +73,9 @@ def _behind_the_middleware(app: App) -> RequestLineMiddleware:
 
 
 def _serve_lifespan(app: App, lifespan: Literal["on", "auto"]) -> None:
-    async def nothing(_base_url: str) -> None:
-        return None
-
     # A failed startup exits the process in recent uvicorn; older releases return from `serve`.
     with contextlib.suppress(SystemExit):
-        serve(uvicorn.Config(app, log_config=None, lifespan=lifespan), nothing)
+        serve(uvicorn.Config(app, log_config=None, lifespan=lifespan))
 
 
 def _events(logs: LogStream, logger: str) -> list[object]:

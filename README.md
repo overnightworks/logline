@@ -187,12 +187,6 @@ second one would, without a valid incoming `traceparent`, give the host's lines 
 line. A step that must stay out of the session's trace, such as a call made outside a turn, runs in
 `unit_trace(None)`.
 
-**Breaking:** websockets' free-text `connection open` record is dropped, because the session line replaces it, and a
-refused upgrade the app answered is the session line with `outcome` `refused` instead of `websocket_upgrade.refused`
-(see [Starting uvicorn](#starting-uvicorn)). A host that counts or alerts on the old records reads the new line;
-`websocket_handshake.failed` is gone too, and an app that returned without answering is a `failed` session line with
-`status` 500.
-
 ### The route of a mount or a plain route
 
 Under FastAPI a `Mount`, a plain Starlette `Route` and a `WebSocketRoute` leave no template, so the host names it where it
@@ -382,18 +376,6 @@ an item sets persists to the next item on that worker, as without logline.
 `outgoing_headers()` returns the current context as the headers of an outgoing call, an empty dict outside a request,
 a WebSocket session or a turn.
 
-**Breaking:** work submitted to a `ThreadPoolExecutor` carries its submitter's trace: its outgoing requests carry
-`traceparent` and `tracestate`, third parties included, its lines carry the submitter's `trace_id` and its steps name
-the submitter's span as `parent_span_id`. Migration: none required; a host whose tests assert the headers or trace ids
-of work sent from a thread pool sees the submitter's trace. A hand-written `contextvars.copy_context().run` around such
-work, there only for the trace, may go.
-
-**Breaking:** an outgoing request through a covered client carries `traceparent` and `tracestate` where the host did
-not pass them, in-process test transports included. A host's tests through `ASGITransport` continue the caller's
-trace, and a test that asserts a request's exact headers (respx, `MockTransport`) sees the new ones. A hand-written
-carrier of the host, such as a wrapper that adds `outgoing_headers()` to each call, is no longer needed and
-may go; no host has to change. If a carrier breaks a client, pin the previous logline tag.
-
 ### Spans
 
 A line that closes a piece of work is also its span: it names itself and the span that started it, so the lines of
@@ -545,9 +527,6 @@ A host without the middleware, or an app that has no lifespan, gets no `app_*` l
 owns them: `configure` drops uvicorn's own startup and shutdown lines, so a host that does not wrap its app loses
 them.
 
-**Breaking:** the `logger` field of the four `app_*` lines moves from `uvicorn.error` to `logline.lifespan`. A host
-that filters or routes on the old logger changes it; a host that reads the `event` needs no migration.
-
 ## Never logged
 
 At the default level and above, no line carries credentials, tokens, cookies, header values, contents (bodies,
@@ -668,11 +647,6 @@ Named gaps, each with its owner:
   pulls the work to name its failures and carry their trace.
 - An end the process cannot see (an OOM kill, SIGKILL) writes no line. The platform owns it: today the pod's last
   termination reason shows it, and one kill raises no alert.
-
-**Breaking:** asyncio's records under `configure` become the coded events above, so a host that reads asyncio's text
-from the log sees a literal `event`, and an unraisable exception writes a line on stdout instead of Python's text on
-stderr. Migration: none required; a host whose tests read asyncio's log text or an unraisable's stderr sees the
-coded line.
 
 ### Shared fields
 
@@ -883,7 +857,7 @@ Why this log is the target:
 - `captured(service, *, level=None)` runs a block configured for `service` and yields a thread-safe `LogStream` bound directly to logline's root handler (leaving `sys.stdout` untouched, so capture works cleanly inside fixtures, threads and nested blocks). Pass `level` (a logging integer or level name such as `"debug"`) to override `LOG_LEVEL` for the block. On exit it restores everything `configured` restores.
 - `LogStream` holds captured NDJSON output (and can also wrap existing text, e.g. `LogStream(result.stdout)`) with `.text()`, `.all()`, `.events(event, *, logger=None)`, `.of_logger(logger)`, `.request_lines()`, `.session_lines()`, `.wait_for(event, *, logger=None, count=1, timeout=5.0)`, `await .await_for(...)`, and `.assert_no_secret(secret, *, logger_prefix="")`.
 - `parse_lines(text, *, strict=True)` parses NDJSON into `list[LogLine]` (`type LogLine = dict[str, object]`), skipping blank lines and raising `ValueError` on malformed or non-object lines; pass `strict=False` to ignore non-`{` lines in mixed subprocess output.
-- `configured(service)` calls `configure(service)` writing to `sys.stdout`, and on exit restores the process's logging as it was before: the handlers, filters, level and propagation of the root logger and of the uvicorn, HTTP client, `logline.request` and capped library (`mcp`, `botocore`, `sqlalchemy.dialects.postgresql`, `piper`) loggers, structlog's configuration and the stdlib logger class its factory installs, the process's and the threads' exception hooks, the unraisable-exception hook and the warning display, OpenTelemetry's global propagator, whether outgoing requests and thread pool work items carry the trace and whether asyncio's failures are coded. Inside the block a covered client's request, and a work item of a thread pool, carries the current trace ([Outgoing calls](#outgoing-calls)), so a test that asserts a request's exact headers sees it. After the block requests and work items carry the trace only if they did before it; the carriers stay on the HTTP clients' methods and on `ThreadPoolExecutor.submit`, which `configured` never reassigns, so a wrapper the host or a library put on one survives.
+- `configured(service)` calls `configure(service)` writing to `sys.stdout`, and on exit restores the process's logging as it was before: the handlers, filters, level and propagation of the root logger and of the uvicorn, `asyncio`, HTTP client, `logline.request` and capped library (`mcp`, `botocore`, `sqlalchemy.dialects.postgresql`, `piper`) loggers, structlog's configuration and the stdlib logger class its factory installs, the process's and the threads' exception hooks, the unraisable-exception hook and the warning display, OpenTelemetry's global propagator, whether outgoing requests and thread pool work items carry the trace and whether asyncio's failures are coded. Inside the block a covered client's request, and a work item of a thread pool, carries the current trace ([Outgoing calls](#outgoing-calls)), so a test that asserts a request's exact headers sees it. After the block requests and work items carry the trace only if they did before it; the carriers stay on the HTTP clients' methods and on `ThreadPoolExecutor.submit`, which `configured` never reassigns, so a wrapper the host or a library put on one survives.
 
 ```python
 from fastapi import FastAPI

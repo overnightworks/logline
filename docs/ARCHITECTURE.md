@@ -104,7 +104,7 @@ Module owners in `logline`:
   step's child span; a unit continues the sender's) and attaches the span of a closing line and renders it as the
   `span_id` and `parent_span_id` of that line, the one helper every writer uses, with the key names `standard` reads from `standard.json`.
 
-`outgoing_trace` uses `trace`; `record` uses `standard` and `trace`; `step` uses `standard` and `trace`; `trace` uses `standard`; `request` uses `step`, `trace`, `lifespan`, `websocket` and `asgi`; `uvicorn_records` uses `record` and `websocket`; `asyncio_records` uses `record`; `configuration` uses `record`, `uvicorn_records`, `asyncio_records`,
+`outgoing_trace` uses `trace`; `record` uses `standard` and `trace`; `step` uses `standard` and `trace`; `trace` uses `standard`; `lifespan` uses `asgi`; `websocket` uses `asgi` and `step`; `request` uses `step`, `trace`, `lifespan`, `websocket` and `asgi`; `uvicorn_records` uses `record` and `websocket`; `asyncio_records` uses `record`; `configuration` uses `record`, `uvicorn_records`, `asyncio_records`,
 `outgoing_trace` and `process_failures` and names the request logger; `testing` uses `configuration` and `request`.
 `request` imports no web framework; an import contract keeps `logline` free of frameworks and servers, and of
 HTTP clients except in `outgoing_trace`.

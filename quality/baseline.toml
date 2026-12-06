@@ -3,6 +3,3 @@
 [clones]
 
 [test_twins]
-"tests/test_lifespan_lines.py" = { helpers = 1 }
-"tests/test_record.py" = { helpers = 1 }
-"tests/test_step.py" = { twins = 1 }

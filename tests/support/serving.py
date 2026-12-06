@@ -19,9 +19,17 @@ HTTP_IMPLEMENTATIONS = ["h11", "httptools"]
 WEBSOCKET_IMPLEMENTATIONS = ["websockets-sansio", "wsproto"]
 
 
-def serve(config: uvicorn.Config, exercise: Callable[[str], Awaitable[None]]) -> None:
+async def _no_requests(_base_url: str) -> None:
+    return None
+
+
+def serve(
+    config: uvicorn.Config,
+    exercise: Callable[[str], Awaitable[None]] = _no_requests,
+) -> None:
     """Serve `config` with a real uvicorn server while `exercise` runs, then stop it.
 
+    When `exercise` is omitted, the server starts and stops without sending any request.
     `exercise` gets the server's base URL. The listening socket exists before the server runs,
     so a request made at once waits in its backlog and nothing needs polling. A config that leaves
     `http` on "auto" runs h11, so an installed httptools never changes which parser a test means,
