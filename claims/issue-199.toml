@@ -3,6 +3,6 @@ agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
 role = "builder"
 base = "40f05041ab9aa40a639146c8317f3ce9c435a997"
 branch = "claude/issue-199-one-logstream-fixture"
-scope = ["quality/baseline.toml", "tests"]
+scope = ["quality/baseline.toml", "src/logline/configuration.py", "tests"]
 opened_commit = "2d14fb235f3833e7b8ccbbfed727081c7602a41c"
 whole_reason = "Three test-only findings over the same test modules; split, they would edit the same files in sequence."
