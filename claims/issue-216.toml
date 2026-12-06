@@ -1,0 +1,8 @@
+claim_id = "e2e6bdb8be8a4a36ae9c7142267dae87"
+agent = "antigravity-e7a98c23"
+role = "builder"
+base = "7f5ab293fdcd3cc1ae4a8a9a4c51fb947e26709f"
+branch = "antigravity-e7a98c23/issue-216-gold-standard-cleanup"
+scope = ["README.md", "docs/ARCHITECTURE.md", "quality/baseline.toml", "quality/config.toml", "src/logline/testing.py", "tests/support/propagators.py", "tests/support/serving.py", "tests/test_configuration_uvicorn_records.py", "tests/test_lifespan_lines.py", "tests/test_record.py", "tests/test_step.py"]
+opened_commit = "58f26365be47c6d7b65a9b2ef1fd6d5982a46c1b"
+whole_reason = "One cohesive Gold-Standard cleanup slice clearing logline's 3 test-twin baseline entries, 3 stale loosenings, 4 pyright warnings, and minor doc drift together."
