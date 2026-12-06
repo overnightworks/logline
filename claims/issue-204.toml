@@ -1,7 +1,0 @@
-claim_id = "cc6a8522dc1547c0bfbea382e44928d4"
-agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
-role = "builder"
-base = "a96380bd6ec236e33cad05f26f05794bccb8d4a4"
-branch = "claude/issue-204-cap-floor-without-server"
-scope = ["tests/test_configuration_level.py"]
-opened_commit = "1c7236ec63d4a99329587b77fda1f6dd2ebb9558"
