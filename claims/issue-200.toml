@@ -1,7 +1,0 @@
-claim_id = "88a8fa9ea70f49f79e664db56f7e2d54"
-agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
-role = "builder"
-base = "dea2e9bb36b676344ce6118f81dddf1c224d8d5f"
-branch = "claude/issue-200-websocket-ended-inside-its-span"
-scope = ["src/logline/request.py", "tests/support/apps.py", "tests/test_websocket_lines.py"]
-opened_commit = "9944df3595b0dc541fb6499cb5ceacfbe1135a3f"
