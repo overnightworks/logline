@@ -1,0 +1,8 @@
+claim_id = "4d332139f0d44e0db99fa033b09b1a0f"
+agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
+role = "builder"
+base = "47fe99f66c8554f3f9071cd52576acf16936dee8"
+branch = "claude/issue-211-closing-line-helper"
+scope = ["docs/ARCHITECTURE.md", "src/logline/request.py", "src/logline/step.py", "src/logline/trace.py"]
+opened_commit = "74b94b9adf477d1ffbfe3441c75d7d637f75cd1a"
+whole_reason = "One helper and its three callers; split, a writer would keep the old pattern."
