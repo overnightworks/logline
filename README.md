@@ -87,17 +87,21 @@ if __name__ == "__main__":
 Every line, from structlog, from the standard library, from uvicorn and from other libraries, is one JSON
 object with these keys, plus the key-value fields the caller adds:
 
-| Key | Value |
-|---|---|
-| `ts` | ISO 8601, UTC |
-| `level` | `debug`, `info`, `warning`, `error` or `critical` |
-| `service` | the name given to `configure` |
-| `version` | the environment variable `SERVICE_VERSION` at `configure`, `null` when it is unset or empty |
-| `logger` | the logger's name |
-| `event` | the message |
-| `trace_id` | the running trace's id as 32 hex digits: the request's, the WebSocket session's or the turn's; `null` outside a trace |
+<!-- generated from src/logline/standard.json by scripts/generate_readme_tables.py: record -->
 
-A line that closes a piece of work also names it: `span_id`, 16 hex digits, is the span the line closes, and
+| Key | Type | Use |
+|---|---|---|
+| `ts` | string | ISO 8601, UTC |
+| `level` | string | the level's name, as Levels lists them |
+| `service` | string | the name given to `configure` |
+| `version` | string, `null` for none | the environment variable `SERVICE_VERSION` at `configure`, `null` when it is unset or empty |
+| `logger` | string | the logger's name |
+| `event` | string | the message |
+| `trace_id` | 32 hex digits, `null` for none | the running trace's id: the request's, the WebSocket session's or the turn's; `null` outside a trace |
+
+<!-- end generated: record -->
+
+A line that closes a piece of work also names it: `span_id` is the span the line closes, and
 `parent_span_id` the span that started it, `null` for a trace's first span or outside a trace. Those are the lines
 the middleware writes for a request and a WebSocket session and every `StepTimer` line; no other line carries
 them ([Spans](#spans)). The two names are `closing_line_keys` in `src/logline/standard.json`.
@@ -590,9 +594,11 @@ The rules for what a covered host logs and how. What a line never carries is [Ne
   host's own. `logline.check` judges them (see [Checking a host's source](#checking-a-hosts-source)). The
   record drops a field on the deny list.
 - The deny list, the event-name pattern, the calls and assignments that are a host's own logging setup, the
-  record's base keys, the keys of a closing line and the class of each shared field (`shared_fields`) are the data file
-  `src/logline/standard.json` in the logline package, which owns them; `logline.standard` reads it, except
-  `shared_fields`, which no module reads.
+  record's base keys, the keys of a closing line and the shared fields (`shared_fields`) are the data file
+  `src/logline/standard.json` in the logline package, which owns them; `logline.standard` reads the rules and
+  the names of the base keys, while the `type` and `use` of each key and field and the classes are for people
+  and for readers outside the package. The tables The record and [Shared fields](#shared-fields) are generated
+  from it.
 - Whether the log points, levels and single errors are right is judged by a scheduled audit.
 
 ### Where to log
@@ -673,26 +679,36 @@ coded line.
 The same name and type in every app. A new field is an id, a number whose name carries its unit, or a code
 from a closed set.
 
+<!-- generated from src/logline/standard.json by scripts/generate_readme_tables.py: shared_fields -->
+
 | Field | Type | Use |
 |---|---|---|
 | `duration_ms` | number | the step's start to the line's `ts`, on a monotonic clock, each process measuring its own |
 | `first_output_ms` | number | the time to the first output, streaming steps only |
-| `outcome` | `ok`, `refused`, `failed` or `cancelled` | on every `.ended` line |
-| `span_id`, `parent_span_id` | 16 hex digits, `null` for none | the span a closing line is and the span that started it ([Spans](#spans)) |
+| `outcome` | an `Outcome` value (The helpers) | on every `.ended` line |
+| `span_id` | 16 hex digits, `null` for none | the span a closing line is |
+| `parent_span_id` | 16 hex digits, `null` for none | the span that started it |
 | `reason` | code from a closed set in the app | why it was refused, failed or ended |
 | `error_type` | string | the exception's class name |
 | `status` | integer | the HTTP status of an outbound call, or the status the client got for a WebSocket upgrade the app did not accept |
 | `close_code` | integer | the close code of a WebSocket session, from the closed set the protocol defines |
-| `sub` | string | the person; never `subject_id` or `user_id` |
-| `ip` | string, `null` for none | the client address ([The client address](#the-client-address)) |
-| `<entity>_id` | string | a durable id |
-| `<noun>_count`, `_bytes`, `_tokens`, `_ms` | number | the unit is in the name |
+| `sub` | string | the person |
+| `ip` | string, `null` for none | the client address |
 
-`shared_fields` in `src/logline/standard.json` holds each field's class: an object keyed by field name, each entry an
-object whose `class` is one value of a closed set. A field has exactly one class. The set holds `person`, a field
-whose value identifies or locates a person; `sub` and `ip` are `person`. `person` wins over any class a later
-addition brings, so a field that is `person` stays `person`. A reader that must refuse every field naming a person
-refuses every name whose `class` is `person`.
+<!-- end generated: shared_fields -->
+
+A field named `<entity>_id` is a string, a durable id. A field named `<noun>_count`, `<noun>_bytes`,
+`<noun>_tokens` or `<noun>_ms` is a number, and the unit is in the name. `span_id` and `parent_span_id` are
+described in [Spans](#spans), `ip` in [The client address](#the-client-address).
+
+`shared_fields` in `src/logline/standard.json` is an object keyed by field name; each entry has a `type` and a
+`use`, free text for people with inline code and no links, and a `class` only where the field has one. A field has at
+most one class. The set holds `person`, a field whose value identifies or locates a person; `sub` and `ip` are
+`person`, and the person's id is written `sub`, never `subject_id` or `user_id` (both are on the deny list).
+`person` wins over any class a later addition brings, so a field that is `person` stays `person`. A reader that must
+refuse every field naming a person refuses every name whose `class` is `person`. `base_keys` is an object of the same
+shape for the record's keys, without a class. The two tables follow the order of the entries in the file, which no
+reader may take as an order.
 
 ### Levels
 

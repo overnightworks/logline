@@ -1,5 +1,19 @@
 {
-  "base_keys": ["ts", "level", "service", "version", "logger", "event", "trace_id"],
+  "base_keys": {
+    "ts": { "type": "string", "use": "ISO 8601, UTC" },
+    "level": { "type": "string", "use": "the level's name, as Levels lists them" },
+    "service": { "type": "string", "use": "the name given to `configure`" },
+    "version": {
+      "type": "string, `null` for none",
+      "use": "the environment variable `SERVICE_VERSION` at `configure`, `null` when it is unset or empty"
+    },
+    "logger": { "type": "string", "use": "the logger's name" },
+    "event": { "type": "string", "use": "the message" },
+    "trace_id": {
+      "type": "32 hex digits, `null` for none",
+      "use": "the running trace's id: the request's, the WebSocket session's or the turn's; `null` outside a trace"
+    }
+  },
   "closing_event_suffix": ".ended",
   "closing_line_keys": ["span_id", "parent_span_id"],
   "denied_field_names": [
@@ -28,7 +42,28 @@
   ],
   "own_setup_assignments": ["sys.excepthook", "threading.excepthook", "sys.unraisablehook"],
   "shared_fields": {
-    "ip": { "class": "person" },
-    "sub": { "class": "person" }
+    "duration_ms": {
+      "type": "number",
+      "use": "the step's start to the line's `ts`, on a monotonic clock, each process measuring its own"
+    },
+    "first_output_ms": { "type": "number", "use": "the time to the first output, streaming steps only" },
+    "outcome": { "type": "an `Outcome` value (The helpers)", "use": "on every `.ended` line" },
+    "span_id": { "type": "16 hex digits, `null` for none", "use": "the span a closing line is" },
+    "parent_span_id": { "type": "16 hex digits, `null` for none", "use": "the span that started it" },
+    "reason": {
+      "type": "code from a closed set in the app",
+      "use": "why it was refused, failed or ended"
+    },
+    "error_type": { "type": "string", "use": "the exception's class name" },
+    "status": {
+      "type": "integer",
+      "use": "the HTTP status of an outbound call, or the status the client got for a WebSocket upgrade the app did not accept"
+    },
+    "close_code": {
+      "type": "integer",
+      "use": "the close code of a WebSocket session, from the closed set the protocol defines"
+    },
+    "sub": { "class": "person", "type": "string", "use": "the person" },
+    "ip": { "class": "person", "type": "string, `null` for none", "use": "the client address" }
   }
 }
