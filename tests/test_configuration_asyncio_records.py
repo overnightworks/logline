@@ -220,6 +220,16 @@ def test_a_record_asyncio_writes_without_an_exception_is_named_at_its_own_level(
     assert _ARGUMENT_TEXT not in str(line)
 
 
+def test_a_record_asyncio_writes_without_an_exception_inside_a_trace_carries_no_trace(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with configured("asyncio-unknown-in-trace"), inside_a_request():
+        logging.getLogger(_ASYNCIO_LOGGER).warning("Executing %s took too long", _ARGUMENT_TEXT)
+
+    (line,) = _the_asyncio_lines(capsys.readouterr().out)
+    assert (line["event"], line["trace_id"]) == (_UNKNOWN_RECORD, None)
+
+
 def test_a_record_asyncio_writes_with_an_exception_outside_its_handler_is_a_callback_failure(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
