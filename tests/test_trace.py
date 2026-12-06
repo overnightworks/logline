@@ -13,7 +13,7 @@ from websockets.asyncio.client import connect
 
 from logline import configure, outgoing_headers
 from logline.lifespan import LIFESPAN_LOGGER_NAME
-from logline.testing import LogLine, LogStream, parse_lines
+from logline.testing import LogLine, parse_lines
 from logline.trace import current_trace_id, current_traceparent, unit_trace
 from tests.support.apps import BAGGAGE_PATH, HANDLER_BAGGAGE_KEY, WEBSOCKET_TRACE_PATH, build_app
 from tests.support.incoming_trace import (
@@ -22,6 +22,7 @@ from tests.support.incoming_trace import (
     INCOMING_TRACEPARENT,
     TRACEPARENT_PATTERN,
 )
+from tests.support.loggers import CapturedLogs
 from tests.support.propagators import SPAN_HEADER, SingleHeaderPropagator
 from tests.support.serving import WEBSOCKET_IMPLEMENTATIONS, serve
 
@@ -52,14 +53,14 @@ def _traceparent(body: dict[str, dict[str, str]]) -> re.Match[str]:
     [("/trace", 2), ("/trace-sync", 3)],
 )
 def test_an_incoming_traceparent_gives_every_line_of_the_request_its_trace_id(
-    capsys: pytest.CaptureFixture[str], path: str, lines_in_the_request: int
+    captured_logs: CapturedLogs, path: str, lines_in_the_request: int
 ) -> None:
     configure("trace-service")
     traceparent = INCOMING_TRACEPARENT
 
     body = _call(path, traceparent=traceparent, tracestate=_INCOMING_TRACESTATE)
 
-    lines = parse_lines(capsys.readouterr().out)
+    lines = captured_logs().all()
     in_request = [
         line for line in lines if line["logger"] not in {"uvicorn.error", LIFESPAN_LOGGER_NAME}
     ]
@@ -83,13 +84,13 @@ def test_an_incoming_traceparent_gives_every_line_of_the_request_its_trace_id(
     ],
 )
 def test_without_a_valid_traceparent_the_request_starts_a_new_trace_with_flags_00(
-    capsys: pytest.CaptureFixture[str], incoming: dict[str, str]
+    captured_logs: CapturedLogs, incoming: dict[str, str]
 ) -> None:
     configure("trace-service")
 
     body = _call("/trace", **incoming)
 
-    (request_line,) = LogStream(capsys.readouterr().out).request_lines()
+    (request_line,) = captured_logs().request_lines()
     match = _traceparent(body)
     assert match["trace_id"] == request_line["trace_id"]
     assert int(match["trace_id"], 16) != 0
@@ -99,7 +100,7 @@ def test_without_a_valid_traceparent_the_request_starts_a_new_trace_with_flags_0
 
 
 def test_the_error_line_of_an_unhandled_exception_carries_the_requests_trace_id(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("trace-service")
 
@@ -115,7 +116,7 @@ def test_the_error_line_of_an_unhandled_exception_carries_the_requests_trace_id(
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    logs = LogStream(capsys.readouterr().out)
+    logs = captured_logs()
     failures = [line for line in logs.of_logger("uvicorn.error") if line["level"] == "error"]
     assert [line["trace_id"] for line in [*failures, *logs.request_lines()]] == [
         INCOMING_TRACE_ID,
@@ -203,19 +204,19 @@ def test_configure_takes_the_global_propagator_over_from_another_library_and_twi
 
 @pytest.mark.usefixtures("host_with_otel_propagators_none")
 def test_with_otel_propagators_none_a_request_starts_a_new_trace_and_hands_nothing_on(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("trace-service")
 
     body = _call("/trace", traceparent=INCOMING_TRACEPARENT)
 
-    (request_line,) = LogStream(capsys.readouterr().out).request_lines()
+    (request_line,) = captured_logs().request_lines()
     assert request_line["trace_id"] not in {None, INCOMING_TRACE_ID}
     assert body["headers"] == {}
 
 
 def test_a_global_propagator_reading_another_header_than_traceparent_continues_the_trace(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, captured_logs: CapturedLogs
 ) -> None:
     monkeypatch.setenv("OTEL_PROPAGATORS", "host-propagator")
     set_global_textmap(SingleHeaderPropagator())
@@ -223,7 +224,7 @@ def test_a_global_propagator_reading_another_header_than_traceparent_continues_t
 
     body = _call("/trace", **{SPAN_HEADER: f"{INCOMING_TRACE_ID}-{INCOMING_SPAN_ID}"})
 
-    (request_line,) = LogStream(capsys.readouterr().out).request_lines()
+    (request_line,) = captured_logs().request_lines()
     assert request_line["trace_id"] == INCOMING_TRACE_ID
     assert body["headers"][SPAN_HEADER].startswith(f"{INCOMING_TRACE_ID}-")
 
@@ -246,7 +247,7 @@ def implementation(request: pytest.FixtureRequest) -> str:
 
 
 def _sessions_upgraded_with(
-    capsys: pytest.CaptureFixture[str], implementation: str, upgrades: list[dict[str, str]]
+    captured_logs: CapturedLogs, implementation: str, upgrades: list[dict[str, str]]
 ) -> list[tuple[dict[str, str | dict[str, str]], LogLine]]:
     """Open the trace socket per upgrade's headers; return each one's frame and session line."""
     configure("trace-service")
@@ -260,19 +261,19 @@ def _sessions_upgraded_with(
                 await websocket.wait_closed()
 
     serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
-    lines = LogStream(capsys.readouterr().out).session_lines()
+    lines = captured_logs().session_lines()
     return list(zip(frames, lines, strict=True))
 
 
 def test_an_incoming_traceparent_on_the_upgrade_gives_the_session_its_trace_id_and_parent_span(
-    capsys: pytest.CaptureFixture[str], implementation: str
+    captured_logs: CapturedLogs, implementation: str
 ) -> None:
     upgrade = {
         "traceparent": INCOMING_TRACEPARENT,
         "tracestate": _INCOMING_TRACESTATE,
     }
 
-    ((frame, session_line),) = _sessions_upgraded_with(capsys, implementation, [upgrade])
+    ((frame, session_line),) = _sessions_upgraded_with(captured_logs, implementation, [upgrade])
 
     outgoing = TRACEPARENT_PATTERN.match(str(frame["traceparent"]))
     assert outgoing
@@ -299,9 +300,9 @@ def test_an_incoming_traceparent_on_the_upgrade_gives_the_session_its_trace_id_a
     ],
 )
 def test_without_a_valid_traceparent_the_session_starts_a_new_trace_with_flags_00(
-    capsys: pytest.CaptureFixture[str], implementation: str, incoming: dict[str, str]
+    captured_logs: CapturedLogs, implementation: str, incoming: dict[str, str]
 ) -> None:
-    ((frame, session_line),) = _sessions_upgraded_with(capsys, implementation, [incoming])
+    ((frame, session_line),) = _sessions_upgraded_with(captured_logs, implementation, [incoming])
 
     match = TRACEPARENT_PATTERN.match(str(frame["traceparent"]))
     assert match
@@ -312,15 +313,15 @@ def test_without_a_valid_traceparent_the_session_starts_a_new_trace_with_flags_0
 
 
 def test_two_sessions_without_a_traceparent_get_different_traces(
-    capsys: pytest.CaptureFixture[str], implementation: str
+    captured_logs: CapturedLogs, implementation: str
 ) -> None:
-    (_, first), (_, second) = _sessions_upgraded_with(capsys, implementation, [{}, {}])
+    (_, first), (_, second) = _sessions_upgraded_with(captured_logs, implementation, [{}, {}])
 
     assert first["trace_id"] != second["trace_id"]
 
 
 def _play_turns(
-    capsys: pytest.CaptureFixture[str], implementation: str, turns: list[dict[str, str | None]]
+    captured_logs: CapturedLogs, implementation: str, turns: list[dict[str, str | None]]
 ) -> tuple[list[tuple[_Frame, _Frame]], list[LogLine], LogLine]:
     """Send each turn to the served socket; return its frames, its lines and the session line."""
     configure("trace-service")
@@ -336,7 +337,7 @@ def _play_turns(
                 frames.append((inside, after))
 
     serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
-    logs = LogStream(capsys.readouterr().out)
+    logs = captured_logs()
     (session_line,) = logs.session_lines()
     return frames, logs.of_logger(logger_name), session_line
 
@@ -346,12 +347,12 @@ def _turn(traceparent: str | None = None, *, failure: str | None = None) -> dict
 
 
 def test_a_turn_that_raises_leaves_the_sessions_trace_on_the_sockets_later_lines(
-    capsys: pytest.CaptureFixture[str], implementation: str
+    captured_logs: CapturedLogs, implementation: str
 ) -> None:
     incoming = INCOMING_TRACEPARENT
 
     frames, lines, session_line = _play_turns(
-        capsys, implementation, [_turn(incoming, failure="the turn failed"), _turn()]
+        captured_logs, implementation, [_turn(incoming, failure="the turn failed"), _turn()]
     )
 
     session_trace_id = session_line["trace_id"]
@@ -374,11 +375,13 @@ def test_a_turn_that_raises_leaves_the_sessions_trace_on_the_sockets_later_lines
 
 
 def test_two_turns_carrying_one_traceparent_log_that_trace_id_and_hand_on_the_senders_span(
-    capsys: pytest.CaptureFixture[str], implementation: str
+    captured_logs: CapturedLogs, implementation: str
 ) -> None:
     incoming = INCOMING_TRACEPARENT
 
-    frames, lines, _ = _play_turns(capsys, implementation, [_turn(incoming), _turn(incoming)])
+    frames, lines, _ = _play_turns(
+        captured_logs, implementation, [_turn(incoming), _turn(incoming)]
+    )
 
     inside_lines = [line for line in lines if line["event"] == "inside the turn"]
     assert [line["trace_id"] for line in inside_lines] == [INCOMING_TRACE_ID] * 2
@@ -393,9 +396,9 @@ def test_two_turns_carrying_one_traceparent_log_that_trace_id_and_hand_on_the_se
     ids=["absent", "malformed", "all-zero trace id"],
 )
 def test_a_turn_without_a_valid_traceparent_starts_a_new_trace_with_flags_00(
-    capsys: pytest.CaptureFixture[str], implementation: str, incoming: str | None
+    captured_logs: CapturedLogs, implementation: str, incoming: str | None
 ) -> None:
-    frames, lines, _ = _play_turns(capsys, implementation, [_turn(incoming)])
+    frames, lines, _ = _play_turns(captured_logs, implementation, [_turn(incoming)])
 
     match = TRACEPARENT_PATTERN.match(str(frames[0][0]["traceparent"]))
     assert match

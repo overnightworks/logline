@@ -15,6 +15,7 @@ from tests.support.incoming_trace import (
     INCOMING_TRACEPARENT,
     TRACEPARENT_PATTERN,
 )
+from tests.support.loggers import CapturedLogs
 from tests.support.outgoing_clients import A_CALLERS_TRACE_ID
 from tests.support.serving import WEBSOCKET_IMPLEMENTATIONS, get, serve, serve_requests_answered
 from tests.support.span_routes import CALLEE_PATH, TURNS_PATH
@@ -200,7 +201,7 @@ def _turn(action: str, traceparent: str | None) -> _Turn:
 
 
 def _play(
-    capsys: pytest.CaptureFixture[str], implementation: str, turns: list[_Turn]
+    captured_logs: CapturedLogs, implementation: str, turns: list[_Turn]
 ) -> tuple[list[_Turn], LogStream]:
     """Send each turn to the served socket; return its answers and every line written."""
     configure("span-service")
@@ -213,14 +214,14 @@ def _play(
                 answers.append(json.loads(await websocket.recv()))
 
     serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
-    return answers, LogStream(capsys.readouterr().out)
+    return answers, captured_logs()
 
 
 @pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
 def test_a_step_in_a_turn_names_the_senders_span_as_its_parent(
-    capsys: pytest.CaptureFixture[str], implementation: str
+    captured_logs: CapturedLogs, implementation: str
 ) -> None:
-    answers, lines = _play(capsys, implementation, [_turn("step", INCOMING_TRACEPARENT)])
+    answers, lines = _play(captured_logs, implementation, [_turn("step", INCOMING_TRACEPARENT)])
 
     (step,) = lines.of_logger(STEP_LOGGER)
     assert (step["trace_id"], step["parent_span_id"]) == (INCOMING_TRACE_ID, INCOMING_SPAN_ID)
@@ -229,9 +230,9 @@ def test_a_step_in_a_turn_names_the_senders_span_as_its_parent(
 
 @pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
 def test_a_step_in_a_turn_without_a_valid_traceparent_names_the_turns_fresh_span_as_its_parent(
-    capsys: pytest.CaptureFixture[str], implementation: str
+    captured_logs: CapturedLogs, implementation: str
 ) -> None:
-    answers, lines = _play(capsys, implementation, [_turn("step", None)])
+    answers, lines = _play(captured_logs, implementation, [_turn("step", None)])
 
     (step,) = lines.of_logger(STEP_LOGGER)
     assert step["trace_id"] == str(answers[0]["traceparent"]).split("-")[1]
@@ -242,14 +243,14 @@ def test_a_step_in_a_turn_without_a_valid_traceparent_names_the_turns_fresh_span
 
 @pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
 def test_a_step_closed_in_another_turn_keeps_its_own_trace(
-    capsys: pytest.CaptureFixture[str], implementation: str
+    captured_logs: CapturedLogs, implementation: str
 ) -> None:
     other_trace = A_CALLERS_TRACE_ID
     other_span = "b7ad6b7169203331"
     later_span = "a3ce929d0e0e4736"
 
     _, lines = _play(
-        capsys,
+        captured_logs,
         implementation,
         [
             _turn("enter", INCOMING_TRACEPARENT),
@@ -266,13 +267,13 @@ def test_a_step_closed_in_another_turn_keeps_its_own_trace(
 
 @pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
 def test_a_step_run_after_one_closed_in_another_turn_belongs_to_the_current_turn(
-    capsys: pytest.CaptureFixture[str], implementation: str
+    captured_logs: CapturedLogs, implementation: str
 ) -> None:
     other_trace = A_CALLERS_TRACE_ID
     other_span = "b7ad6b7169203331"
 
     _, lines = _play(
-        capsys,
+        captured_logs,
         implementation,
         [
             _turn("enter", INCOMING_TRACEPARENT),
@@ -287,9 +288,9 @@ def test_a_step_run_after_one_closed_in_another_turn_belongs_to_the_current_turn
 
 @pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
 def test_a_session_line_names_its_span_and_the_upgrades_span_as_parent_or_null(
-    capsys: pytest.CaptureFixture[str], implementation: str
+    captured_logs: CapturedLogs, implementation: str
 ) -> None:
-    _, lines = _play(capsys, implementation, [_turn("step", None)])
+    _, lines = _play(captured_logs, implementation, [_turn("step", None)])
 
     (session,) = lines.session_lines()
     assert _HEX_SPAN_ID.fullmatch(str(session["span_id"]))

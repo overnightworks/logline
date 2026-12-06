@@ -11,7 +11,7 @@ import uvicorn
 
 from logline import configure
 from logline.testing import LogStream
-from tests.support.apps import build_app
+from tests.support.apps import WEBSOCKET_DENIED_PATH, build_app
 
 HTTP_IMPLEMENTATIONS = ["h11", "httptools"]
 # The implementations a test means by name, never by uvicorn's default `ws="auto"`, which
@@ -136,3 +136,31 @@ def serve_requests(
     """Serve the app, make `calls` one after another, return stdout and its parsed lines."""
     output, logs, _ = serve_requests_answered(capsys, calls, config=config)
     return output, logs
+
+
+async def send_a_raw_request_answered_with_400(
+    base_url: str, request_for_host: Callable[[str], str]
+) -> None:
+    """Send the request text `request_for_host` builds over a bare socket and expect a 400."""
+    host, port = base_url.removeprefix("http://").split(":")
+    reader, writer = await asyncio.open_connection(host, int(port))
+    writer.write(request_for_host(host).encode())
+    await writer.drain()
+    assert (await reader.readline()).startswith(b"HTTP/1.1 400")
+    writer.close()
+
+
+def send_a_malformed_websocket_upgrade(implementation: str) -> None:
+    """Serve the app and send an upgrade it refuses before any app task runs."""
+
+    async def exercise(base_url: str) -> None:
+        # An upgrade without its `Sec-WebSocket-Key`, which websockets answers before any app task.
+        await send_a_raw_request_answered_with_400(
+            base_url,
+            lambda host: (
+                f"GET {WEBSOCKET_DENIED_PATH} HTTP/1.1\r\nHost: {host}\r\nConnection: Upgrade\r\n"
+                "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            ),
+        )
+
+    serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)

@@ -378,6 +378,13 @@ def _add_websocket_ending_routes(app: FastAPI) -> None:
         _log_inside_the_session()
         return
 
+    @app.websocket(WEBSOCKET_CLIENT_CLOSES_PATH)
+    async def waiting_socket(websocket: WebSocket) -> None:
+        _log_inside_the_session()
+        await websocket.accept()
+        async for _ in websocket.iter_text():
+            pass
+
 
 def _add_websocket_failure_and_context_routes(app: FastAPI) -> None:
     @app.websocket(WEBSOCKET_RAISES_PATH)
@@ -414,13 +421,6 @@ def _add_websocket_failure_and_context_routes(app: FastAPI) -> None:
         context.attach(trace.set_span_in_context(leaked_span))
         await websocket.accept()
         await websocket.close()
-
-    @app.websocket(WEBSOCKET_CLIENT_CLOSES_PATH)
-    async def waiting_socket(websocket: WebSocket) -> None:
-        _log_inside_the_session()
-        await websocket.accept()
-        async for _ in websocket.iter_text():
-            pass
 
 
 def _add_turn_route(app: FastAPI) -> None:

@@ -1,4 +1,11 @@
 import logging
+from collections.abc import Callable
+
+from logline.configuration import CAPPED_LOGGER_LEVELS
+from logline.testing import LogStream
+
+# What a test calls to get the lines the code under test wrote to stdout since its last call.
+type CapturedLogs = Callable[[], LogStream]
 
 
 def all_loggers() -> list[logging.Logger]:
@@ -23,3 +30,12 @@ def logger_settings() -> dict[str, tuple[int, bool, tuple[object, ...], tuple[ob
     }
     new_logger = (logging.NOTSET, True, (), ())
     return {name: setting for name, setting in settings.items() if setting != new_logger}
+
+
+# The loggers `configure` caps, read from their owner so one added to its table is tested.
+CAPPED_LOGGER_NAMES = list(CAPPED_LOGGER_LEVELS)
+
+
+def cap_of(logger_name: str) -> int:
+    """The level a test expects `logger_name` to be capped at: WARNING, but ERROR for piper."""
+    return logging.ERROR if logger_name == "piper" else logging.WARNING

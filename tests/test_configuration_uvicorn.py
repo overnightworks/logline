@@ -12,6 +12,7 @@ from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
 from logline.testing import LogStream, parse_lines
 from tests.support.apps import WEBSOCKET_GREETING, build_app
+from tests.support.loggers import CAPPED_LOGGER_NAMES, CapturedLogs, cap_of
 from tests.support.serving import serve
 
 _WEBSOCKET_QUERY_SECRET = "websocket-query-secret"
@@ -28,12 +29,12 @@ def _uvicorn_default_config() -> uvicorn.Config:
     return uvicorn.Config(build_app())
 
 
-def test_uvicorn_and_library_lines_are_the_same_json(capsys: pytest.CaptureFixture[str]) -> None:
+def test_uvicorn_and_library_lines_are_the_same_json(captured_logs: CapturedLogs) -> None:
     configure("uvicorn-service")
 
     serve(uvicorn.Config(build_app(), log_config=None), _get_items)
 
-    logs = LogStream(capsys.readouterr().out)
+    logs = captured_logs()
     startup = logs.events("app_startup.completed", logger=LIFESPAN_LOGGER_NAME)
     library = logs.of_logger("some_library")
     assert startup
@@ -77,7 +78,7 @@ def test_the_access_log_stays_silent_when_configure_runs_after_uvicorns_default_
 
 
 def test_log_level_silences_uvicorn_lines_after_its_default_config(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, captured_logs: CapturedLogs
 ) -> None:
     monkeypatch.setenv("LOG_LEVEL", "warning")
     config = _uvicorn_default_config()
@@ -85,14 +86,14 @@ def test_log_level_silences_uvicorn_lines_after_its_default_config(
 
     serve(config, _get_items)
 
-    assert LogStream(capsys.readouterr().out).of_logger("uvicorn.error") == []
+    assert captured_logs().of_logger("uvicorn.error") == []
 
 
 @pytest.mark.parametrize("websocket_implementation", ["websockets", "websockets-sansio"])
 @pytest.mark.parametrize("level", [None, "debug"])
 def test_no_websocket_path_query_header_or_frame_reaches_any_line(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
     websocket_implementation: str,
     level: str | None,
 ) -> None:
@@ -109,7 +110,7 @@ def test_no_websocket_path_query_header_or_frame_reaches_any_line(
     config = uvicorn.Config(build_app(), log_config=None, ws=websocket_implementation)
     serve(config, exercise)
 
-    logs = LogStream(capsys.readouterr().out)
+    logs = captured_logs()
     assert logs.of_logger("uvicorn.error")
     # The test's client logs under its own name; the server's are the subject.
     output = "\n".join(
@@ -123,18 +124,6 @@ def test_no_websocket_path_query_header_or_frame_reaches_any_line(
         WEBSOCKET_GREETING,
     ):
         assert forbidden not in output
-
-
-WARNING_CAPPED_LOGGER_NAMES = [
-    "httpx",
-    "httpx2",
-    "httpcore",
-    "httpcore2",
-    "mcp.client.streamable_http",
-    "botocore.credentials",
-    "sqlalchemy.dialects.postgresql",
-]
-CAPPED_LOGGER_NAMES = [*WARNING_CAPPED_LOGGER_NAMES, "piper.voice"]
 
 
 def _serve_logging(logger_name: str, log: Callable[[logging.Logger], None]) -> None:
@@ -161,15 +150,15 @@ def test_a_capped_library_info_line_with_content_never_appears(
     assert "capped-secret" not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("logger_name", WARNING_CAPPED_LOGGER_NAMES)
-def test_a_capped_library_warning_still_appears(
-    capsys: pytest.CaptureFixture[str], logger_name: str
+@pytest.mark.parametrize("logger_name", CAPPED_LOGGER_NAMES)
+def test_a_capped_library_line_at_its_cap_still_appears(
+    captured_logs: CapturedLogs, logger_name: str
 ) -> None:
     configure("clients")
 
-    _serve_logging(logger_name, lambda logger: logger.warning("capped-visible"))
+    _serve_logging(logger_name, lambda logger: logger.log(cap_of(logger_name), "capped-visible"))
 
-    lines = LogStream(capsys.readouterr().out).of_logger(logger_name)
+    lines = captured_logs().of_logger(logger_name)
     assert [line["event"] for line in lines] == ["capped-visible"]
 
 

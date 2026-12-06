@@ -33,7 +33,7 @@ _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi"
 # Each carries content below its cap: a URL with its query, an MCP session id, a postgres
 # server notice, the credentials file path botocore writes at INFO, and spoken text and
 # phonemes, which piper writes at WARNING.
-_CAPPED_LOGGER_LEVELS = {
+CAPPED_LOGGER_LEVELS = {
     "httpx": logging.WARNING,
     "httpx2": logging.WARNING,
     "httpcore": logging.WARNING,
@@ -52,7 +52,7 @@ TOUCHED_LOGGER_NAMES = (
     REQUEST_LOGGER_NAME,
     *_UVICORN_LOGGERS,
     ASYNCIO_LOGGER_NAME,
-    *_CAPPED_LOGGER_LEVELS,
+    *CAPPED_LOGGER_LEVELS,
 )
 
 
@@ -139,7 +139,7 @@ def apply_configuration(
     root.addHandler(_json_stdout_handler(processors, sys.stdout if stream is None else stream))
     root.setLevel(root_level)
     logging.getLogger(REQUEST_LOGGER_NAME).setLevel(logging.INFO)
-    for name, cap in _CAPPED_LOGGER_LEVELS.items():
+    for name, cap in CAPPED_LOGGER_LEVELS.items():
         logging.getLogger(name).setLevel(max(cap, root_level))
     _route_uvicorn_through_root()
     _set_global_propagator()
