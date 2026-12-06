@@ -14,6 +14,7 @@ from logline.testing import LogLine, LogStream
 from tests.support.apps import (
     HOST_CLIENT_IP,
     HOST_ROUTE,
+    LEAKED_TRACE_ID,
     SESSION_EVENT_IN_APP,
     SESSION_LOGGER,
     SUB,
@@ -22,11 +23,13 @@ from tests.support.apps import (
     WEBSOCKET_CLOSED_PATH,
     WEBSOCKET_DENIED_PATH,
     WEBSOCKET_DENIED_STATUS,
+    WEBSOCKET_LEAKS_CONTEXT_PATH,
     WEBSOCKET_RAISES_PATH,
     WEBSOCKET_SERVER_CLOSES_PATH,
     WEBSOCKET_SILENT_PATH,
     build_app,
 )
+from tests.support.incoming_trace import INCOMING_TRACE_ID, INCOMING_TRACEPARENT
 from tests.support.serving import serve
 from tests.support.standard import assert_carried_only_under_person_fields
 
@@ -233,3 +236,21 @@ def test_concurrent_sessions_each_write_their_own_line(
         for line in logs.of_logger(_UVICORN_LOGGER)
         if str(line["event"]) in {"websocket_handshake.failed", _REFUSAL_EVENT}
     ]
+
+
+def test_a_websocket_session_line_keeps_the_sessions_trace_id_when_the_handler_leaks_a_context(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure("socket-service")
+
+    async def exercise(base_url: str) -> None:
+        url = base_url.replace("http", "ws") + WEBSOCKET_LEAKS_CONTEXT_PATH
+        headers = {"traceparent": INCOMING_TRACEPARENT}
+        async with connect(url, additional_headers=headers) as websocket:
+            await websocket.wait_closed()
+
+    serve(uvicorn.Config(build_app(), log_config=None), exercise)
+
+    (line,) = LogStream(capsys.readouterr().out).session_lines()
+    assert line["trace_id"] == INCOMING_TRACE_ID
+    assert line["trace_id"] != LEAKED_TRACE_ID

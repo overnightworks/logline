@@ -267,16 +267,17 @@ class RequestLineMiddleware:
 
             def write_line(end: SessionEnd) -> None:
                 _note_framework_route(scope, record)
-                _request_logger.info(
-                    WEBSOCKET_EVENT,
-                    outcome=end.outcome,
-                    route=record.route or None,
-                    duration_ms=stopwatch.elapsed_ms(),
-                    sub=record.sub,
-                    ip=record.ip,
-                    close_code=end.close_code,
-                    **span_fields(span),
-                    **({} if end.status is None else {"status": end.status}),
-                )
+                with attached(span):
+                    _request_logger.info(
+                        WEBSOCKET_EVENT,
+                        outcome=end.outcome,
+                        route=record.route or None,
+                        duration_ms=stopwatch.elapsed_ms(),
+                        sub=record.sub,
+                        ip=record.ip,
+                        close_code=end.close_code,
+                        **span_fields(span),
+                        **({} if end.status is None else {"status": end.status}),
+                    )
 
             await run_websocket(self._app, scope, receive, send, write_line)
