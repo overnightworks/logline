@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import importlib
 import logging
 import sys
@@ -5,6 +7,7 @@ import threading
 import warnings
 from collections.abc import Iterator
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 import pytest
 import structlog
@@ -15,7 +18,9 @@ from structlog.stdlib import ProcessorFormatter
 from logline import asyncio_records
 from logline.outgoing_trace import is_enabled, set_enabled
 from logline.testing import LoggerState, LogStream
-from tests.support.loggers import CapturedLogs
+
+if TYPE_CHECKING:
+    from tests.support.loggers import CapturedLogs
 
 pytest.register_assert_rewrite("tests.support")
 
