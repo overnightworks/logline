@@ -27,7 +27,7 @@ from logline import RequestLineMiddleware, configure, outgoing_headers, unit_tra
 from logline.trace import current_trace_id, request_trace
 from tests.support.apps import WEBSOCKET_TRACE_PATH, build_app
 from tests.support.incoming_trace import INCOMING_TRACE_ID, INCOMING_TRACEPARENT
-from tests.support.loggers import CapturedLogs
+from tests.support.loggers import CapturedLogs, session_lines
 from tests.support.outgoing_clients import (
     A_CALLERS_TRACE_ID,
     A_CALLERS_TRACEPARENT,
@@ -314,7 +314,7 @@ def test_a_websockets_client_opened_inside_a_step_reaches_a_real_app_in_the_step
 
     logs = captured_logs()
     (step,) = logs.of_logger(STEP_LOGGER)
-    (session,) = logs.session_lines()
+    (session,) = session_lines(logs)
     assert (session["trace_id"], session["parent_span_id"]) == (INCOMING_TRACE_ID, step["span_id"])
 
 

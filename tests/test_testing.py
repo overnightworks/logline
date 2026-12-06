@@ -20,7 +20,7 @@ from opentelemetry.propagators.composite import CompositePropagator
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
 import logline.testing as testing_module
-from logline import REQUEST_EVENT, WEBSOCKET_EVENT, RequestLine, configure
+from logline import REQUEST_EVENT, RequestLine, configure
 from logline.request import REQUEST_LOGGER_NAME
 from logline.testing import LogLine, LogStream, captured, configured, parse_lines
 from logline.trace import current_trace_id
@@ -352,24 +352,17 @@ def test_captured_level_overrides_env_and_validates_names(
     assert _seen() == before
 
 
-def test_captured_request_lines_and_session_lines() -> None:
+def test_captured_request_lines_are_those_of_the_request_logger() -> None:
     with captured("edge") as logs:
         with RequestLine("GET", [], ip="127.0.0.1") as request:
             request.set_status(200)
-        structlog.get_logger(REQUEST_LOGGER_NAME).info(WEBSOCKET_EVENT, outcome="ok")
         logging.getLogger("app.other").info(REQUEST_EVENT)
 
     (http_line,) = logs.request_lines()
-    (ws_line,) = logs.session_lines()
     assert (http_line["event"], http_line["logger"], http_line["status"]) == (
         REQUEST_EVENT,
         REQUEST_LOGGER_NAME,
         200,
-    )
-    assert (ws_line["event"], ws_line["logger"], ws_line["outcome"]) == (
-        WEBSOCKET_EVENT,
-        REQUEST_LOGGER_NAME,
-        "ok",
     )
 
 

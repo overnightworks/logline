@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from typing import cast
 
 from logline.configuration import TextSink, apply_configuration, restoring_configuration
-from logline.request import REQUEST_EVENT, REQUEST_LOGGER_NAME, WEBSOCKET_EVENT
+from logline.request import REQUEST_EVENT, REQUEST_LOGGER_NAME
 
 __all__ = ["LogLine", "LogStream", "captured", "configured", "parse_lines"]
 
@@ -83,10 +83,6 @@ class LogStream:
     def request_lines(self) -> list[LogLine]:
         """Return captured HTTP request lines (`request.ended` on `logline.request`)."""
         return self.events(REQUEST_EVENT, logger=REQUEST_LOGGER_NAME)
-
-    def session_lines(self) -> list[LogLine]:
-        """Return captured WebSocket session lines (`websocket.ended` on `logline.request`)."""
-        return self.events(WEBSOCKET_EVENT, logger=REQUEST_LOGGER_NAME)
 
     def wait_for(
         self,

@@ -2,10 +2,16 @@ import logging
 from collections.abc import Callable
 
 from logline.configuration import CAPPED_LOGGER_LEVELS
-from logline.testing import LogStream
+from logline.request import REQUEST_LOGGER_NAME, WEBSOCKET_EVENT
+from logline.testing import LogLine, LogStream
 
 # What a test calls to get the lines the code under test wrote to stdout since its last call.
 type CapturedLogs = Callable[[], LogStream]
+
+
+def session_lines(logs: LogStream) -> list[LogLine]:
+    """The WebSocket session lines (`websocket.ended` on `logline.request`) `logs` captured."""
+    return logs.events(WEBSOCKET_EVENT, logger=REQUEST_LOGGER_NAME)
 
 
 def all_loggers() -> list[logging.Logger]:
