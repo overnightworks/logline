@@ -1,0 +1,7 @@
+claim_id = "96bb42d307d94e6bb87d7b75bc6811db"
+agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
+role = "builder"
+base = "47fe99f66c8554f3f9071cd52576acf16936dee8"
+branch = "claude/issue-210-own-setup-showwarning"
+scope = ["README.md", "src/logline/standard.json", "tests/test_check.py"]
+opened_commit = "9fe1f7c5e5210267b71c29b7247a80e090ef07d3"
