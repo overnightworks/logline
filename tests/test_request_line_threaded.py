@@ -62,9 +62,13 @@ def test_a_threaded_host_writes_the_requests_method_outcome_and_status(
 def test_a_threaded_host_reports_no_sub_or_route_and_the_client_address_until_it_sets_them(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _, lines = serve_threaded_requests(capsys, [get(OK_PATH), get(IDENTITY_PATH)])
+    # One server per request: a handler writes its line after it answered, so two requests of
+    # one server may write their lines in either order.
+    _, plain_lines = serve_threaded_requests(capsys, [get(OK_PATH)])
+    _, identified_lines = serve_threaded_requests(capsys, [get(IDENTITY_PATH)])
 
-    plain, identified = lines.request_lines()
+    (plain,) = plain_lines.request_lines()
+    (identified,) = identified_lines.request_lines()
     assert (plain["sub"], plain["ip"], plain["route"]) == (None, "127.0.0.1", None)
     assert (identified["sub"], identified["ip"], identified["route"]) == (
         SUB,
