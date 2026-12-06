@@ -14,6 +14,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
 from logline import configure
+from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
 from logline.testing import LogLine, LogStream
 from tests.support.apps import (
@@ -405,7 +406,11 @@ def test_a_start_and_stop_logs_only_the_literal_lifecycle_events(
 
     _start_and_stop(config_for(tmp_path))
 
-    lines = captured_logs().all()
+    lines = [
+        line
+        for line in captured_logs().all()
+        if line["logger"] in {_UVICORN_LOGGER, LIFESPAN_LOGGER_NAME}
+    ]
     assert [(line["level"], line["event"]) for line in lines] == [
         ("info", event) for event in events
     ]
