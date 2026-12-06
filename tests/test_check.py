@@ -400,6 +400,9 @@ _OWN_SETUP_CASES = [
     case("sys.excepthook", "import sys\nsys.excepthook = handler\n", Rule.OWN_SETUP),
     case("sys.unraisablehook", "import sys\nsys.unraisablehook = handler\n", Rule.OWN_SETUP),
     case(
+        "warnings.showwarning", "import warnings\nwarnings.showwarning = handler\n", Rule.OWN_SETUP
+    ),
+    case(
         "threading.excepthook in a chain",
         "import threading\nthreading.excepthook = other = handler\n",
         Rule.OWN_SETUP,
