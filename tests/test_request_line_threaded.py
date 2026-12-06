@@ -1,7 +1,6 @@
 import pytest
 
 from logline import REQUEST_EVENT, Outcome, RequestLine
-from logline.testing import LogLine, LogStream
 from logline.trace import current_trace_id
 from tests.support.apps import HOST_CLIENT_IP, HOST_ROUTE, SUB
 from tests.support.incoming_trace import INCOMING_SPAN_ID, INCOMING_TRACE_ID, INCOMING_TRACEPARENT
@@ -62,9 +61,13 @@ def test_a_threaded_host_writes_the_requests_method_outcome_and_status(
 def test_a_threaded_host_reports_no_sub_or_route_and_the_client_address_until_it_sets_them(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _, lines = serve_threaded_requests(capsys, [get(OK_PATH), get(IDENTITY_PATH)])
+    # One server per request: a handler writes its line after it answered, so two requests of
+    # one server may write their lines in either order.
+    _, plain_lines = serve_threaded_requests(capsys, [get(OK_PATH)])
+    _, identified_lines = serve_threaded_requests(capsys, [get(IDENTITY_PATH)])
 
-    plain, identified = lines.request_lines()
+    (plain,) = plain_lines.request_lines()
+    (identified,) = identified_lines.request_lines()
     assert (plain["sub"], plain["ip"], plain["route"]) == (None, "127.0.0.1", None)
     assert (identified["sub"], identified["ip"], identified["route"]) == (
         SUB,
@@ -98,9 +101,14 @@ def test_a_threaded_host_continues_the_incoming_trace_on_every_line_of_the_reque
 def test_a_threaded_host_starts_a_new_trace_for_a_request_without_one(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _, lines = serve_threaded_requests(capsys, [get(LOGGING_PATH), get(LOGGING_PATH)])
+    # One server per request: two requests of one server may write their lines in either order.
+    traces = []
+    for _ in range(2):
+        _, lines = serve_threaded_requests(capsys, [get(LOGGING_PATH)])
+        (inside,) = lines.of_logger(HOST_LOGGER)
+        (line,) = lines.request_lines()
+        traces.append((inside["trace_id"], line["trace_id"]))
 
-    traces = [(inside["trace_id"], line["trace_id"]) for inside, line in _pairs(lines)]
     assert all(inside == line and inside is not None for inside, line in traces)
     assert traces[0][0] != traces[1][0]
 
@@ -120,7 +128,10 @@ def test_the_hosts_failure_line_joins_the_trace_and_a_base_exception_leaves_a_cr
     assert (failed["event"], failed["trace_id"]) == (HANDLE_ERROR_EVENT, INCOMING_TRACE_ID)
     (crashed,) = lines.events("thread.crashed")
     assert crashed["error_type"] == "HostCancelled"
-    assert [line["outcome"] for line in lines.request_lines()] == ["failed", "cancelled"]
+    assert sorted(str(line["outcome"]) for line in lines.request_lines()) == [
+        "cancelled",
+        "failed",
+    ]
 
 
 def test_ending_the_line_before_the_block_ends_writes_it_once(
@@ -155,11 +166,6 @@ def test_a_threaded_hosts_step_names_the_request_as_its_parent_and_the_line_its_
 def test_a_request_line_reads_its_headers_case_insensitively() -> None:
     with RequestLine("GET", [("TRACEPARENT", INCOMING_TRACEPARENT)]):
         assert current_trace_id() == INCOMING_TRACE_ID
-
-
-def _pairs(lines: LogStream) -> list[tuple[LogLine, LogLine]]:
-    inside = lines.of_logger(HOST_LOGGER)
-    return list(zip(inside, lines.request_lines(), strict=True))
 
 
 @pytest.mark.usefixtures("host_with_otel_propagators_none")
