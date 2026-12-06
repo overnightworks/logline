@@ -40,7 +40,7 @@
     "structlog.configure",
     "structlog.configure_once"
   ],
-  "own_setup_assignments": ["sys.excepthook", "threading.excepthook", "sys.unraisablehook"],
+  "own_setup_assignments": ["sys.excepthook", "threading.excepthook", "warnings.showwarning", "sys.unraisablehook"],
   "shared_fields": {
     "duration_ms": {
       "type": "number",
