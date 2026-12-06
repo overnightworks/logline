@@ -198,10 +198,15 @@ def install_asyncio_records() -> None:
     _ASYNCIO_LOGGER.addFilter(ASYNCIO_RECORDS)
 
 
-def is_enabled() -> bool:
-    return _coding.enabled
+@dataclass(frozen=True, slots=True)
+class AsyncioCoding:
+    """Whether asyncio's failures are coded; restoring it never removes the wrap."""
 
+    enabled: bool
 
-def set_enabled(enabled: bool) -> None:
-    """Turn the coding on or off; the wrap is never removed."""
-    _coding.enabled = enabled
+    @classmethod
+    def of(cls) -> AsyncioCoding:
+        return cls(_coding.enabled)
+
+    def restore(self) -> None:
+        _coding.enabled = self.enabled

@@ -31,7 +31,11 @@ Module owners in `logline`:
   `logline.request` level pin, the capped library loggers' levels (HTTP clients, `mcp`, `botocore` and
   `sqlalchemy.dialects.postgresql` at WARNING, `piper` at ERROR), the routing of uvicorn's loggers and the
   installing of the `process_failures` hooks, OpenTelemetry's global propagator (see Constraints and reasons), the
-  `outgoing_trace` carriers and the `asyncio_records` wrap and filter.
+  `outgoing_trace` carriers and the `asyncio_records` wrap and filter. It also owns `restoring_configuration`, the one
+  `finally` that gives back all of that: each module that changes process-global state owns the record of it
+  (`process_failures` its four hooks, `outgoing_trace` its carrying flag, `asyncio_records` its coding flag) and
+  `configuration` composes them with the propagator, structlog's configuration and logger class and `LoggerState` of
+  every logger it touches.
 - `outgoing_trace` owns how the current trace leaves the caller's hand with no call-site code: on every outgoing HTTP
   request, through a hook on `http.client.HTTPConnection` (urllib.request, urllib3, requests and botocore go through
   it), a hook on the public `send` of httpx's and httpx2's `Client` and `AsyncClient` and a hook on the public
@@ -92,8 +96,7 @@ Module owners in `logline`:
   `parent_span_id`.
 - `testing` owns `configured`, `captured`, `LogStream`, `parse_lines` and `LogLine`: the host tests' way to
   run `configure`, capture and query JSON lines without a test-framework dependency, and restore the logging
-  state it changed, the four `process_failures` hooks, the `asyncio_records` state and OpenTelemetry's global
-  propagator included; it is the one module that reads `configuration`'s list of touched loggers.
+  state it changed through `configuration.restoring_configuration`, and names none of it.
 - `trace` owns the trace of a request, of a WebSocket session and of a unit within it: it starts or continues it in
   OpenTelemetry's context from header pairs (ASGI byte pairs or text pairs, one extraction through the global
   propagator), reads `trace_id` from it
@@ -102,8 +105,7 @@ Module owners in `logline`:
   a closing line, the one function every writer uses, with the key names `standard` reads from `standard.json`.
 
 `outgoing_trace` uses `trace`; `record` uses `standard` and `trace`; `step` uses `standard` and `trace`; `trace` uses `standard`; `request` uses `step`, `trace`, `lifespan`, `websocket` and `asgi`; `uvicorn_records` uses `record` and `websocket`; `asyncio_records` uses `record`; `configuration` uses `record`, `uvicorn_records`, `asyncio_records`,
-`outgoing_trace` and `process_failures` and names the request logger; `testing` uses `configuration`,
-`asyncio_records`, `outgoing_trace` and `request`.
+`outgoing_trace` and `process_failures` and names the request logger; `testing` uses `configuration` and `request`.
 `request` imports no web framework; an import contract keeps `logline` free of frameworks and servers, and of
 HTTP clients except in `outgoing_trace`.
 
@@ -209,7 +211,7 @@ lowest direct dependency floors run the same tests.
   new trace and no outgoing headers. A host that never calls `configure` keeps OpenTelemetry's default, trace
   context and baggage.
 - `outgoing_trace` installs each hook once per process and never removes it; its wrapper reads the one state the module
-  owns. `configure` installs what is missing and turns the state on; `testing.configured` restores the state and never
+  owns. `configure` installs what is missing and turns the state on; `configuration.restoring_configuration` restores the state and never
   reassigns a client's method or `ThreadPoolExecutor.submit`, so a wrapper a host or a library put on the same method
   afterwards survives. A request that already carries `traceparent` gets no propagator header at all, so a caller's
   `traceparent` is never paired with the current `tracestate`, and a propagator that raises fails the request. The

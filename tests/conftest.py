@@ -2,22 +2,15 @@ from __future__ import annotations
 
 import importlib
 import logging
-import sys
-import threading
-import warnings
 from collections.abc import Iterator
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
-import structlog
-from opentelemetry.propagate import get_global_textmap, set_global_textmap
+from opentelemetry.propagate import set_global_textmap
 from opentelemetry.propagators.composite import CompositePropagator
-from structlog.stdlib import ProcessorFormatter
 
-from logline import asyncio_records
-from logline.outgoing_trace import is_enabled, set_enabled
-from logline.testing import LoggerState, LogStream
+from logline.configuration import LoggerState, restoring_configuration
+from logline.testing import LogStream
 
 if TYPE_CHECKING:
     from tests.support.loggers import CapturedLogs
@@ -35,28 +28,11 @@ def isolated_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.delenv("LOG_LEVEL", raising=False)
     monkeypatch.delenv("SERVICE_VERSION", raising=False)
     monkeypatch.delenv("OTEL_PROPAGATORS", raising=False)
-    propagator = get_global_textmap()
-    carrying_trace = is_enabled()
-    coding_asyncio = asyncio_records.is_enabled()
-    hooks = (sys.excepthook, threading.excepthook, warnings.showwarning, sys.unraisablehook)
     saved = {logger.name: LoggerState.of(logger) for logger in all_loggers()}
-    yield
-    set_global_textmap(propagator)
-    set_enabled(carrying_trace)
-    asyncio_records.set_enabled(coding_asyncio)
-    sys.excepthook, threading.excepthook, warnings.showwarning, sys.unraisablehook = hooks
+    with restoring_configuration():
+        yield
     for logger in all_loggers():
-        state = saved.get(logger.name) or LoggerState(logger, [], [], logging.NOTSET, True)
-        if logger is logging.getLogger():
-            # The root's handlers belong to pytest's capture, which swaps them between the phases of
-            # a test, so restoring the snapshot would bring back the setup phase's; only the ones
-            # `configure` added go.
-            for handler in state.logger.handlers[:]:
-                if isinstance(handler.formatter, ProcessorFormatter):
-                    state.logger.removeHandler(handler)
-            state = replace(state, handlers=state.logger.handlers[:])
-        state.restore()
-    structlog.reset_defaults()
+        saved.get(logger.name, LoggerState(logger, [], [], logging.NOTSET, True)).restore()
 
 
 @pytest.fixture

@@ -9,6 +9,8 @@ import logging
 import sys
 import threading
 import warnings
+from collections.abc import Callable
+from dataclasses import dataclass
 from types import TracebackType
 from typing import TextIO, cast
 
@@ -90,6 +92,26 @@ def _restore_python_unraisable_hook_at_exit() -> None:
     # `configure`. Python's own hook is what still reports an exception raised while the
     # interpreter tears its modules down, which a Python-level hook never sees.
     atexit.register(setattr, sys, "unraisablehook", sys.__unraisablehook__)
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessFailureHooks:
+    """The four hooks `install_process_failure_hooks` replaces, as they were."""
+
+    process: Callable[[type[BaseException], BaseException, TracebackType | None], object]
+    thread: Callable[[threading.ExceptHookArgs], object]
+    warning: Callable[..., object]
+    unraisable: Callable[[sys.UnraisableHookArgs], object]
+
+    @classmethod
+    def of(cls) -> ProcessFailureHooks:
+        return cls(sys.excepthook, threading.excepthook, warnings.showwarning, sys.unraisablehook)
+
+    def restore(self) -> None:
+        sys.excepthook = self.process
+        threading.excepthook = self.thread
+        warnings.showwarning = self.warning
+        sys.unraisablehook = self.unraisable
 
 
 def install_process_failure_hooks() -> None:

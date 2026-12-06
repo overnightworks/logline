@@ -5,6 +5,7 @@ import http.client
 import logging
 import sys
 import threading
+import warnings
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from logline import REQUEST_EVENT, WEBSOCKET_EVENT, RequestLine, configure
 from logline.request import REQUEST_LOGGER_NAME
 from logline.testing import LogLine, LogStream, captured, configured, parse_lines
 from logline.trace import current_trace_id
+from tests.support.failing_process import forget_a_failing_task
 from tests.support.incoming_trace import INCOMING_TRACE_ID
 from tests.support.loggers import CapturedLogs, logger_settings
 from tests.support.outgoing_clients import CLIENTS, TRACEPARENT, EchoServer, inside_a_request
@@ -142,6 +144,41 @@ def test_leaving_the_block_restores_the_global_propagator_the_host_had(block_rai
             raise RuntimeError
 
     assert get_global_textmap() is host_propagator
+
+
+@pytest.mark.parametrize("block_raises", [False, True], ids=["returns", "raises"])
+def test_leaving_the_block_restores_every_piece_of_state_the_host_had(
+    block_raises: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    class HostLogger(logging.Logger):
+        pass
+
+    host_hooks = (lambda *_: None,) * 4
+    host_propagator = CompositePropagator([])
+    logging.setLoggerClass(HostLogger)
+    set_global_textmap(host_propagator)
+    sys.excepthook, threading.excepthook, warnings.showwarning, sys.unraisablehook = host_hooks
+    _leave_logging_in_a_host_state()
+    logging.getLogger("asyncio").addFilter(lambda record: True)
+    before = _seen()
+
+    with contextlib.suppress(RuntimeError), configured("everything"):
+        if block_raises:
+            raise RuntimeError
+
+    assert _seen() == before
+    assert logging.getLoggerClass() is HostLogger
+    assert get_global_textmap() is host_propagator
+    assert (sys.excepthook, threading.excepthook, warnings.showwarning, sys.unraisablehook) == (
+        host_hooks
+    )
+    with ThreadPoolExecutor(max_workers=1) as pool, inside_a_request():
+        assert pool.submit(current_trace_id).result() is None
+    with caplog.at_level(logging.ERROR, logger="asyncio"):
+        asyncio.run(forget_a_failing_task())
+    assert [r.getMessage() for r in caplog.records if r.name == "asyncio"][0].startswith(
+        "Task exception was never retrieved"
+    )
 
 
 @pytest.mark.parametrize("call", CLIENTS.values(), ids=CLIENTS.keys())
