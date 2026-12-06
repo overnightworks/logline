@@ -166,8 +166,8 @@ class _AsyncioRecords(logging.Filter):
     """Name the record asyncio writes outside the wrapped handler, and pass the coded ones.
 
     A record below INFO passes as asyncio wrote it. One with an exception becomes
-    `asyncio_callback.failed` at error and is written again in an empty context, since nothing
-    says which trace it belongs to; one without becomes `asyncio.unknown_record` at its own level.
+    `asyncio_callback.failed` at error, one without `asyncio.unknown_record` at its own level;
+    each is written again in an empty context, since nothing says which trace it belongs to.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
@@ -178,8 +178,8 @@ class _AsyncioRecords(logging.Filter):
         error_type = logged_exception_type_name(record)
         if error_type is None:
             _rewrite(record, _UNKNOWN_RECORD, None)
-            return True
-        _rewrite(record, _CALLBACK_FAILED, error_type)
+        else:
+            _rewrite(record, _CALLBACK_FAILED, error_type)
         contextvars.Context().run(_ASYNCIO_LOGGER.handle, record)
         return False
 
