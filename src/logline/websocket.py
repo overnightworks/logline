@@ -50,17 +50,16 @@ class _Session:
             self.close_code = message.get("code", _DEFAULT_CLOSE_CODE_RECEIVED)
 
     def noting_sent(self, message: Message) -> None:
-        match message["type"]:
-            case "websocket.accept":
-                self.accepted = True
-            case "websocket.http.response.start":
-                self.answer_status = message["status"]
-            case "websocket.close" if self.accepted:
+        message_type = message["type"]
+        if message_type == "websocket.accept":
+            self.accepted = True
+        elif message_type == "websocket.http.response.start":
+            self.answer_status = message["status"]
+        elif message_type == "websocket.close":
+            if self.accepted:
                 self.close_code = message.get("code", _DEFAULT_CLOSE_CODE_SENT)
-            case "websocket.close":
+            else:
                 self.answer_status = _STATUS_OF_CLOSE_BEFORE_ACCEPT
-            case _:
-                pass
 
     def end(self) -> SessionEnd:
         if self.accepted:
