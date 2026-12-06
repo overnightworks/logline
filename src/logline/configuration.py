@@ -3,21 +3,27 @@
 import logging
 import os
 import sys
-from typing import Protocol
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Protocol
 
 import structlog
 from opentelemetry.environment_variables import OTEL_PROPAGATORS
-from opentelemetry.propagate import set_global_textmap
+from opentelemetry.propagate import get_global_textmap, set_global_textmap
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from structlog.processors import JSONRenderer
 from structlog.stdlib import BoundLogger, LoggerFactory, ProcessorFormatter, filter_by_level
 
-from logline.asyncio_records import ASYNCIO_LOGGER_NAME, install_asyncio_records
-from logline.outgoing_trace import install_trace_carriers
-from logline.process_failures import install_process_failure_hooks
+from logline.asyncio_records import ASYNCIO_LOGGER_NAME, AsyncioCoding, install_asyncio_records
+from logline.outgoing_trace import TraceCarrying, install_trace_carriers
+from logline.process_failures import ProcessFailureHooks, install_process_failure_hooks
 from logline.record import record_shape
 from logline.request import REQUEST_LOGGER_NAME
 from logline.uvicorn_records import UVICORN_ERROR_RECORDS
+
+if TYPE_CHECKING:
+    from logging import _FilterType
 
 __all__: list[str] = []
 
@@ -46,14 +52,55 @@ CAPPED_LOGGER_LEVELS = {
 _ROOT_LOGGER_NAME = ""
 
 
-# The loggers `configure` changes, for a caller that restores them.
-TOUCHED_LOGGER_NAMES = (
+_TOUCHED_LOGGER_NAMES = (
     _ROOT_LOGGER_NAME,
     REQUEST_LOGGER_NAME,
     *_UVICORN_LOGGERS,
     ASYNCIO_LOGGER_NAME,
     *CAPPED_LOGGER_LEVELS,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class LoggerState:
+    """The handlers, filters, level and propagation of one logger."""
+
+    logger: logging.Logger
+    handlers: list[logging.Handler]
+    filters: list[_FilterType]
+    level: int
+    propagate: bool
+
+    @classmethod
+    def of(cls, logger: logging.Logger) -> LoggerState:
+        return cls(logger, logger.handlers[:], logger.filters[:], logger.level, logger.propagate)
+
+    def restore(self) -> None:
+        self.logger.handlers[:] = self.handlers
+        self.logger.filters[:] = self.filters
+        self.logger.setLevel(self.level)
+        self.logger.propagate = self.propagate
+
+
+@dataclass(frozen=True, slots=True)
+class StructlogState:
+    """Structlog's configuration, or its defaults when it had none, and the stdlib logger class."""
+
+    configured: bool
+    configuration: dict[str, Any]
+    logger_class: type[logging.Logger]
+
+    @classmethod
+    def of(cls) -> StructlogState:
+        return cls(structlog.is_configured(), structlog.get_config(), logging.getLoggerClass())
+
+    def restore(self) -> None:
+        # The logger factory `apply_configuration` sets installs its class on the stdlib.
+        logging.setLoggerClass(self.logger_class)
+        if self.configured:
+            structlog.configure(**self.configuration)
+        else:
+            structlog.reset_defaults()
 
 
 class _DropAll(logging.Filter):
@@ -146,6 +193,33 @@ def apply_configuration(
     install_trace_carriers()
     install_asyncio_records()
     install_process_failure_hooks()
+
+
+@contextmanager
+def restoring_configuration() -> Iterator[None]:
+    """Give back, on exit and whether the block raises, every global `apply_configuration` changes.
+
+    Restored are the handlers, filters, level and propagation of every logger it touches,
+    structlog's configuration and the stdlib logger class, OpenTelemetry's global propagator, the
+    process failure hooks, and whether the trace carriers and asyncio's coding are on. The
+    carriers, asyncio's wrap and the exit handler stay installed.
+    """
+    logger_states = [LoggerState.of(logging.getLogger(name)) for name in _TOUCHED_LOGGER_NAMES]
+    structlog_state = StructlogState.of()
+    propagator = get_global_textmap()
+    hooks = ProcessFailureHooks.of()
+    trace_carrying = TraceCarrying.of()
+    asyncio_coding = AsyncioCoding.of()
+    try:
+        yield
+    finally:
+        hooks.restore()
+        set_global_textmap(propagator)
+        trace_carrying.restore()
+        asyncio_coding.restore()
+        structlog_state.restore()
+        for state in logger_states:
+            state.restore()
 
 
 def configure(service: str) -> None:

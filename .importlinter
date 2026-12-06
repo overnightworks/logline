@@ -61,6 +61,17 @@ source_modules =
 forbidden_modules =
     logline.check
 
+[importlinter:contract:logline-testing-leaves-restoring-to-configuration]
+name = logline.testing imports none of the modules whose state logline.configuration restores
+type = forbidden
+source_modules =
+    logline.testing
+forbidden_modules =
+    logline.asyncio_records
+    logline.outgoing_trace
+    logline.process_failures
+allow_indirect_imports = True
+
 [importlinter:contract:logline-testing-imports-no-test-framework]
 name = logline.testing imports no test framework
 type = forbidden

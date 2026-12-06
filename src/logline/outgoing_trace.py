@@ -194,10 +194,15 @@ def install_trace_carriers() -> None:
     _carrying.enabled = True
 
 
-def is_enabled() -> bool:
-    return _carrying.enabled
+@dataclass(frozen=True, slots=True)
+class TraceCarrying:
+    """Whether the carriers carry the trace; no carrier is installed or removed by restoring it."""
 
+    enabled: bool
 
-def set_enabled(enabled: bool) -> None:
-    """Turn the carriers on or off; no carrier is installed or removed."""
-    _carrying.enabled = enabled
+    @classmethod
+    def of(cls) -> TraceCarrying:
+        return cls(_carrying.enabled)
+
+    def restore(self) -> None:
+        _carrying.enabled = self.enabled
