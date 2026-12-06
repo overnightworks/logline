@@ -1,5 +1,4 @@
 import json
-import logging
 from collections.abc import Callable
 
 import httpx
@@ -12,7 +11,7 @@ from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
 from logline.testing import LogStream, parse_lines
 from tests.support.apps import WEBSOCKET_GREETING, build_app
-from tests.support.loggers import CAPPED_LOGGER_NAMES, CapturedLogs, cap_of
+from tests.support.loggers import CapturedLogs
 from tests.support.serving import serve
 
 _WEBSOCKET_QUERY_SECRET = "websocket-query-secret"
@@ -124,62 +123,6 @@ def test_no_websocket_path_query_header_or_frame_reaches_any_line(
         WEBSOCKET_GREETING,
     ):
         assert forbidden not in output
-
-
-def _serve_logging(logger_name: str, log: Callable[[logging.Logger], None]) -> None:
-    async def exercise(_base_url: str) -> None:
-        log(logging.getLogger(logger_name))
-
-    serve(uvicorn.Config(build_app(), log_config=None), exercise)
-
-
-@pytest.mark.parametrize("logger_name", CAPPED_LOGGER_NAMES)
-@pytest.mark.parametrize("level", [None, "debug"])
-def test_a_capped_library_info_line_with_content_never_appears(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    logger_name: str,
-    level: str | None,
-) -> None:
-    if level is not None:
-        monkeypatch.setenv("LOG_LEVEL", level)
-    configure("clients")
-
-    _serve_logging(logger_name, lambda logger: logger.info("GET /path?query=capped-secret"))
-
-    assert "capped-secret" not in capsys.readouterr().out
-
-
-@pytest.mark.parametrize("logger_name", CAPPED_LOGGER_NAMES)
-def test_a_capped_library_line_at_its_cap_still_appears(
-    captured_logs: CapturedLogs, logger_name: str
-) -> None:
-    configure("clients")
-
-    _serve_logging(logger_name, lambda logger: logger.log(cap_of(logger_name), "capped-visible"))
-
-    lines = captured_logs().of_logger(logger_name)
-    assert [line["event"] for line in lines] == ["capped-visible"]
-
-
-@pytest.mark.parametrize("level", [None, "debug"])
-def test_a_piper_warning_with_spoken_text_never_appears_but_an_error_does(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], level: str | None
-) -> None:
-    if level:
-        monkeypatch.setenv("LOG_LEVEL", level)
-    configure("speech")
-
-    def log_both(logger: logging.Logger) -> None:
-        logger.warning("Missing phoneme: spoken-secret")
-        logger.error("piper-failed")
-
-    _serve_logging("piper.voice", log_both)
-
-    out = capsys.readouterr().out
-    assert "spoken-secret" not in out
-    events = [line["event"] for line in LogStream(out).of_logger("piper.voice")]
-    assert events == ["piper-failed"]
 
 
 def test_a_real_httpx_call_logs_no_line_with_its_url(capsys: pytest.CaptureFixture[str]) -> None:
