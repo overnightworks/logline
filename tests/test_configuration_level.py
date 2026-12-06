@@ -138,7 +138,7 @@ def test_a_capped_logger_line_stays_off_the_request_path(
     async def exercise(base_url: str) -> None:
         async with httpx.AsyncClient(base_url=base_url) as client:
             await client.get("/items/1")
-        logging.getLogger(CAPPED_LOGGER_NAMES[0]).log(logging.INFO, "capped library line")
+        logging.getLogger("httpx").log(logging.INFO, "capped library line")
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
