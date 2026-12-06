@@ -1,8 +1,0 @@
-claim_id = "6fa5476b15b44bfaa7ac0467cfbc9202"
-agent = "antigravity-e7a98c23"
-role = "builder"
-base = "05f4ec15cbfd251c2b2d41e96dd32fd0743c381b"
-branch = "antigravity-e7a98c23/issue-219-pyright-strict"
-scope = ["pyproject.toml", "scripts", "src/logline", "tests"]
-opened_commit = "144cbe16f571e813c76de11280f5dca64b077ff1"
-whole_reason = "Enabling pyright strict across src, tests, and scripts in pyproject.toml requires fixing every strict finding in the same lane so static checks stay green."
