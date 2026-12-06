@@ -1,0 +1,8 @@
+claim_id = "e4877fa81bfd4c538ca758beac1db6c5"
+agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
+role = "builder"
+base = "a96380bd6ec236e33cad05f26f05794bccb8d4a4"
+branch = "claude/issue-205-one-owner-restores-configure"
+scope = [".importlinter", "README.md", "docs/ARCHITECTURE.md", "src/logline/asyncio_records.py", "src/logline/configuration.py", "src/logline/outgoing_trace.py", "src/logline/process_failures.py", "src/logline/testing.py", "tests/conftest.py", "tests/test_testing.py"]
+opened_commit = "57209b47bf1737eadf56cdb0e1e4503030ab59fd"
+whole_reason = "One ownership move: removing the toggles forces testing, conftest and the production records into one change, or the toggles stay reached only by tests."
