@@ -477,22 +477,23 @@ def test_a_field_added_under_a_log_record_attribute_name_raises_out_of_the_block
     assert answer.json() == {"names_field": True}
 
 
-def test_a_step_counts_from_its_construction_not_from_the_block(
-    capsys: pytest.CaptureFixture[str],
+@pytest.mark.parametrize(
+    "path",
+    [
+        pytest.param(
+            "/step/constructed-before-the-block",
+            id="counts-from-construction-not-from-the-block",
+        ),
+        pytest.param(
+            "/step/first-output",
+            id="first-output-mark-keeps-only-the-first-call",
+        ),
+    ],
+)
+def test_a_steps_elapsed_and_first_output_durations_match_its_clock(
+    capsys: pytest.CaptureFixture[str], path: str
 ) -> None:
-    _, lines = serve_requests(capsys, [get("/step/constructed-before-the-block")])
-
-    line = _step_line(lines)
-    assert line["first_output_ms"] == _ms(STEP.seconds_before_first_output)
-    assert line["duration_ms"] == _ms(
-        STEP.seconds_before_first_output + STEP.seconds_after_first_output
-    )
-
-
-def test_the_first_output_mark_keeps_the_time_of_the_first_call_only(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    _, lines = serve_requests(capsys, [get("/step/first-output")])
+    _, lines = serve_requests(capsys, [get(path)])
 
     line = _step_line(lines)
     assert line["first_output_ms"] == _ms(STEP.seconds_before_first_output)
