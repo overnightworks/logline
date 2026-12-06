@@ -1,0 +1,7 @@
+claim_id = "bd16ddbfe8be4c65b999cb937ed3206b"
+agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
+role = "builder"
+base = "0267cfc66778583a3cea515c3719648f0c413514"
+branch = "claude/issue-190-dependabot-moves-the-quality-pins-every"
+scope = [".github/dependabot.yml"]
+opened_commit = "9615a1b7775f6ad2a22f866fb09f7c39370e4888"
