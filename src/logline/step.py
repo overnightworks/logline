@@ -16,7 +16,7 @@ from typing import NamedTuple
 from opentelemetry.context import Context, get_current
 
 from logline.standard import CLOSING_LINE_KEYS
-from logline.trace import attached, enter_span, leave_span, open_step_span, span_fields
+from logline.trace import closing_line, enter_span, leave_span, open_step_span
 
 __all__: list[str] = []
 
@@ -244,7 +244,6 @@ class StepTimer:
             span = open_step_span()
         fields: dict[str, Scalar] = {
             **self._fields,
-            **span_fields(span),
             "duration_ms": self._stopwatch.elapsed_ms(),
             "outcome": outcome,
         }
@@ -257,8 +256,8 @@ class StepTimer:
         if outcome is Outcome.FAILED:
             fields.update(self._failure_fields(exc))
         # A step entered outside a trace logs in the context it was entered in, not the closing one.
-        with attached(self._entry_context if span is None else span):
-            self._logger.log(self._level(outcome), self._event, extra=fields)
+        with closing_line(span, self._entry_context) as span_ids:
+            self._logger.log(self._level(outcome), self._event, extra={**fields, **span_ids})
 
     def _failure_fields(self, exc: BaseException | None) -> dict[str, Scalar]:
         fields: dict[str, Scalar] = {}

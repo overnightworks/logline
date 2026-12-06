@@ -178,7 +178,7 @@ def attached(span: context.Context | None) -> Iterator[None]:
             context.detach(token)
 
 
-def span_fields(span: context.Context | None) -> dict[str, str | None]:
+def _span_fields(span: context.Context | None) -> dict[str, str | None]:
     """The two ids of a closing line: the span `span` holds and its parent, as 16 hex digits.
 
     Both are None for no span, as for a step outside a trace; the parent alone is None for the first
@@ -189,6 +189,20 @@ def span_fields(span: context.Context | None) -> dict[str, str | None]:
     span_id = trace.format_span_id(trace.get_current_span(span).get_span_context().span_id)
     parent_span_id = cast("str | None", context.get_value(_PARENT_SPAN_ID, span))
     return {SPAN_ID_KEY: span_id, PARENT_SPAN_ID_KEY: parent_span_id}
+
+
+@contextmanager
+def closing_line(
+    span: context.Context | None, outside_trace: context.Context | None = None
+) -> Iterator[dict[str, str | None]]:
+    """Run the block that writes a closing line with `span` attached; it yields the line's span ids.
+
+    The yielded `span_id` and `parent_span_id` go into the line as its fields, so the line's
+    `trace_id` and its span ids come from one span. With no span, as for a step outside a trace, the
+    block runs in `outside_trace`, else in the context it finds, and both ids are None.
+    """
+    with attached(span if span is not None else outside_trace):
+        yield _span_fields(span)
 
 
 def current_trace_id() -> str | None:

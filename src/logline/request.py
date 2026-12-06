@@ -16,7 +16,7 @@ from opentelemetry.context import Context
 from logline.asgi import ASGIApp, Message, Receive, Scope, Send
 from logline.lifespan import run_lifespan
 from logline.step import Outcome, Stopwatch, outcome_of_raised
-from logline.trace import attached, request_trace, span_fields
+from logline.trace import closing_line, request_trace
 from logline.websocket import SessionEnd, run_websocket
 
 __all__: list[str] = []
@@ -198,7 +198,7 @@ class RequestLine:
         self._written = True
         status = self._status or _STATUS_WHEN_NONE_SENT
         # The request's span is current, so the line's `trace_id` is its span ids' trace.
-        with attached(self._span):
+        with closing_line(self._span) as span_ids:
             _request_logger.info(
                 REQUEST_EVENT,
                 outcome=raised_outcome or _outcome_of_status(status),
@@ -208,7 +208,7 @@ class RequestLine:
                 duration_ms=self._stopwatch.elapsed_ms(),
                 sub=self._record.sub,
                 ip=self._record.ip,
-                **span_fields(self._span),
+                **span_ids,
             )
 
 
@@ -267,7 +267,7 @@ class RequestLineMiddleware:
 
             def write_line(end: SessionEnd) -> None:
                 _note_framework_route(scope, record)
-                with attached(span):
+                with closing_line(span) as span_ids:
                     _request_logger.info(
                         WEBSOCKET_EVENT,
                         outcome=end.outcome,
@@ -276,7 +276,7 @@ class RequestLineMiddleware:
                         sub=record.sub,
                         ip=record.ip,
                         close_code=end.close_code,
-                        **span_fields(span),
+                        **span_ids,
                         **({} if end.status is None else {"status": end.status}),
                     )
 

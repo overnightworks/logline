@@ -101,8 +101,8 @@ Module owners in `logline`:
   OpenTelemetry's context from header pairs (ASGI byte pairs or text pairs, one extraction through the global
   propagator), reads `trace_id` from it
   and hands it on as headers or, for a message, as a `traceparent` value. It opens every span (request, session, a
-  step's child span; a unit continues the sender's) and renders a span as the `span_id` and `parent_span_id` of
-  a closing line, the one function every writer uses, with the key names `standard` reads from `standard.json`.
+  step's child span; a unit continues the sender's) and attaches the span of a closing line and renders it as the
+  `span_id` and `parent_span_id` of that line, the one helper every writer uses, with the key names `standard` reads from `standard.json`.
 
 `outgoing_trace` uses `trace`; `record` uses `standard` and `trace`; `step` uses `standard` and `trace`; `trace` uses `standard`; `request` uses `step`, `trace`, `lifespan`, `websocket` and `asgi`; `uvicorn_records` uses `record` and `websocket`; `asyncio_records` uses `record`; `configuration` uses `record`, `uvicorn_records`, `asyncio_records`,
 `outgoing_trace` and `process_failures` and names the request logger; `testing` uses `configuration` and `request`.
