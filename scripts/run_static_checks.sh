@@ -9,8 +9,9 @@ step() {
   "$@"
 }
 
-step "Ruff" uv run --locked ruff check src tests
-step "Format" uv run --locked ruff format --check src tests
+step "Ruff" uv run --locked ruff check src tests scripts
+step "Format" uv run --locked ruff format --check src tests scripts
+step "README tables match standard.json" uv run --locked python scripts/generate_readme_tables.py --check
 step "Declared dependencies" uv run --locked deptry src
 step "Pyright" uv run --locked pyright --stats
 step "Public types are fully annotated" uv run --locked pyright --verifytypes logline --ignoreexternal

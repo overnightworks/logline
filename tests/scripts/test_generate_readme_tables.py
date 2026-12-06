@@ -1,0 +1,190 @@
+"""The generator of the README's tables from `standard.json`, driven against a scenario root."""
+
+import json
+import runpy
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from scripts import generate_readme_tables
+
+_STANDARD = {
+    "base_keys": {"ts": {"type": "string", "use": "the instant"}},
+    "closing_line_keys": ["span_id"],
+    "shared_fields": {
+        "span_id": {"type": "16 hex digits", "use": "the span a line closes"},
+        "ip": {"class": "person", "type": "string", "use": "the client address"},
+    },
+}
+_START = "<!-- generated from src/logline/standard.json by scripts/generate_readme_tables.py: "
+_README = f"""# Title
+
+Prose before.
+
+{_START}record -->
+a stale table
+<!-- end generated: record -->
+
+Prose between.
+
+{_START}shared_fields -->
+<!-- end generated: shared_fields -->
+
+Prose after.
+"""
+_OUTSIDE_THE_REGIONS = (
+    "# Title\n\nProse before.\n\n",
+    "\n\nProse between.\n\n",
+    "\n\nProse after.\n",
+)
+
+
+def _scenario(root: Path) -> Path:
+    (root / "src/logline").mkdir(parents=True)
+    (root / "src/logline/standard.json").write_text(json.dumps(_STANDARD), encoding="utf-8")
+    (root / "README.md").write_text(_README, encoding="utf-8")
+    return root
+
+
+def _edit_readme(root: Path, old: str, new: str) -> None:
+    readme = root / "README.md"
+    readme.write_text(readme.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+
+
+def _edit_standard(root: Path, edit: Callable[[dict], object]) -> None:
+    path = root / "src/logline/standard.json"
+    rules = json.loads(path.read_text(encoding="utf-8"))
+    edit(rules)
+    path.write_text(json.dumps(rules), encoding="utf-8")
+
+
+def _standard_edit(edit: Callable[[dict], object]) -> Callable[[Path], None]:
+    return lambda root: _edit_standard(root, edit)
+
+
+def test_writing_renders_both_regions_and_keeps_the_text_outside_them(tmp_path: Path) -> None:
+    root = _scenario(tmp_path)
+
+    assert generate_readme_tables.main([], root) == 0
+
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "| `ts` | string | the instant |" in readme
+    assert "| `ip` | string | the client address |" in readme
+    assert "a stale table" not in readme
+    assert all(text in readme for text in _OUTSIDE_THE_REGIONS)
+    assert readme.startswith(_OUTSIDE_THE_REGIONS[0])
+    assert readme.endswith(_OUTSIDE_THE_REGIONS[2])
+
+
+def test_writing_a_current_readme_changes_nothing(tmp_path: Path) -> None:
+    root = _scenario(tmp_path)
+    generate_readme_tables.main([], root)
+    current = (root / "README.md").read_bytes()
+
+    assert generate_readme_tables.main([], root) == 0
+    assert (root / "README.md").read_bytes() == current
+
+
+@pytest.mark.parametrize(
+    ("arrange", "arguments", "exit_code", "message"),
+    [
+        pytest.param(lambda root: None, ["--check"], 0, "", id="a_current_readme_is_green"),
+        pytest.param(
+            lambda root: _edit_readme(root, "the instant", "an instant"),
+            ["--check"],
+            1,
+            "run scripts/generate_readme_tables.py",
+            id="a_readme_edit_inside_a_region_is_red",
+        ),
+        pytest.param(
+            _standard_edit(lambda rules: rules["base_keys"]["ts"].update(use="another")),
+            ["--check"],
+            1,
+            "run scripts/generate_readme_tables.py",
+            id="a_standard_edit_is_red",
+        ),
+        pytest.param(
+            lambda root: _edit_readme(root, ": record -->", " -->"),
+            [],
+            1,
+            "`record`",
+            id="a_missing_start_marker_is_red_when_writing",
+        ),
+        pytest.param(
+            lambda root: _edit_readme(root, "<!-- end generated: shared_fields -->", ""),
+            ["--check"],
+            1,
+            "`shared_fields`",
+            id="a_missing_end_marker_is_red_when_checking",
+        ),
+        pytest.param(
+            _standard_edit(lambda rules: rules["base_keys"]["ts"].pop("use")),
+            ["--check"],
+            1,
+            "`ts` has no 'use'",
+            id="a_base_key_without_a_use_is_red",
+        ),
+        pytest.param(
+            _standard_edit(lambda rules: rules["shared_fields"]["ip"].pop("type")),
+            [],
+            1,
+            "`ip` has no 'type'",
+            id="a_shared_field_without_a_type_is_red",
+        ),
+        pytest.param(
+            _standard_edit(lambda rules: rules["base_keys"]["ts"].update(type="a | b")),
+            [],
+            1,
+            "`ts` has a `|` or a line break in its type",
+            id="a_pipe_in_a_type_is_red",
+        ),
+        pytest.param(
+            _standard_edit(lambda rules: rules["shared_fields"]["ip"].update(use="one\ntwo")),
+            ["--check"],
+            1,
+            "`ip` has a `|` or a line break in its use",
+            id="a_line_break_in_a_use_is_red",
+        ),
+        pytest.param(
+            _standard_edit(lambda rules: rules["closing_line_keys"].append("parent_span_id")),
+            ["--check"],
+            1,
+            "`parent_span_id`",
+            id="a_closing_line_key_without_a_description_is_red",
+        ),
+    ],
+)
+def test_checking_and_writing_exit_by_what_the_files_hold(
+    arrange: Callable[[Path], None],
+    arguments: list[str],
+    exit_code: int,
+    message: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = _scenario(tmp_path)
+    generate_readme_tables.main([], root)
+    arrange(root)
+    before = (root / "README.md").read_bytes()
+    capsys.readouterr()
+
+    assert generate_readme_tables.main(arguments, root) == exit_code
+    assert message in capsys.readouterr().err
+    assert (root / "README.md").read_bytes() == before
+
+
+def test_the_command_line_checks_the_committed_readme(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sys.argv", ["generate_readme_tables.py", "--check"])
+
+    with pytest.raises(SystemExit) as exit_:
+        runpy.run_path(generate_readme_tables.__file__, run_name="__main__")
+
+    assert exit_.value.code == 0
+
+
+def test_the_regeneration_command_the_failure_names_runs_as_written() -> None:
+    command = generate_readme_tables.REPOSITORY / generate_readme_tables.COMMAND
+
+    assert subprocess.run([command, "--check"], check=False).returncode == 0
