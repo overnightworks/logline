@@ -16,7 +16,6 @@ from logline import (
     set_sub,
 )
 from logline.request import REQUEST_LOGGER_NAME
-from logline.testing import LogStream
 from tests.support.apps import (
     BACKGROUND_LOGGER,
     CANCELLED_PATH,
@@ -36,6 +35,7 @@ from tests.support.apps import (
     UNAVAILABLE_PATH,
     build_app,
 )
+from tests.support.loggers import CapturedLogs
 from tests.support.serving import Call, get, serve_requests
 from tests.support.standard import assert_carried_only_under_person_fields
 
@@ -310,7 +310,7 @@ def _run_http_scope(app: Callable[[Any, Any, Any], Awaitable[None]], scope: dict
 
 
 def test_a_server_without_state_or_client_still_gets_a_line_with_a_null_ip(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("request-service")
 
@@ -321,11 +321,11 @@ def test_a_server_without_state_or_client_still_gets_a_line_with_a_null_ip(
 
     _run_http_scope(app, {"type": "http", "method": "GET", "headers": []})
 
-    (line,) = LogStream(capsys.readouterr().out).request_lines()
+    (line,) = captured_logs().request_lines()
     assert (line["sub"], line["ip"], line["status"], line["route"]) == (SUB, None, 204, None)
 
 
-def test_an_app_that_sent_no_response_logs_500(capsys: pytest.CaptureFixture[str]) -> None:
+def test_an_app_that_sent_no_response_logs_500(captured_logs: CapturedLogs) -> None:
     configure("request-service")
 
     async def app(scope: Any, receive: Any, send: Any) -> None:
@@ -333,7 +333,7 @@ def test_an_app_that_sent_no_response_logs_500(capsys: pytest.CaptureFixture[str
 
     _run_http_scope(app, {"type": "http", "method": "GET", "headers": []})
 
-    (line,) = LogStream(capsys.readouterr().out).request_lines()
+    (line,) = captured_logs().request_lines()
     assert (line["status"], line["ip"]) == (500, HOST_CLIENT_IP)
 
 

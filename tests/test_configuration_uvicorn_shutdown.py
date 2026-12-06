@@ -6,7 +6,7 @@ from websockets.asyncio.client import connect
 
 from logline import configure
 from logline.standard import BASE_KEYS
-from logline.testing import LogLine, LogStream
+from tests.support.loggers import CapturedLogs
 from tests.support.raw_app import HELD_PATH, HELD_SOCKET_PATH, RawApp
 from tests.support.serving import HTTP_IMPLEMENTATIONS, WrittenEvents, serve_with_server
 
@@ -67,19 +67,15 @@ async def _hold_and_stop(
         await written.seen(_WAITING, "background_tasks").wait()
 
 
-def _server_lines(output: str) -> list[LogLine]:
-    return LogStream(output).of_logger(_UVICORN_LOGGER)
-
-
 @pytest.mark.parametrize("http", HTTP_IMPLEMENTATIONS)
 def test_a_graceful_stop_with_an_open_websocket_and_a_background_task_logs_only_literal_lines(
-    capsys: pytest.CaptureFixture[str], http: str
+    captured_logs: CapturedLogs, http: str
 ) -> None:
     configure("uvicorn-service")
 
     _stop_with_work_left(http, open_websocket=True, timeout_graceful_shutdown=None)
 
-    lines = _server_lines(capsys.readouterr().out)
+    lines = captured_logs().of_logger(_UVICORN_LOGGER)
     assert [(line["level"], line["event"]) for line in lines if line["event"] == _WAITING] == [
         ("info", _WAITING),
         ("info", _WAITING),
@@ -99,7 +95,7 @@ def test_a_graceful_stop_with_an_open_websocket_and_a_background_task_logs_only_
 
 @pytest.mark.parametrize("http", HTTP_IMPLEMENTATIONS)
 def test_a_stop_that_outlasts_the_graceful_timeout_logs_the_cancelled_task_count(
-    capsys: pytest.CaptureFixture[str], http: str
+    captured_logs: CapturedLogs, http: str
 ) -> None:
     configure("uvicorn-service")
 
@@ -107,7 +103,7 @@ def test_a_stop_that_outlasts_the_graceful_timeout_logs_the_cancelled_task_count
 
     (line,) = [
         line
-        for line in _server_lines(capsys.readouterr().out)
+        for line in captured_logs().of_logger(_UVICORN_LOGGER)
         if line["event"] == "server_shutdown.timed_out"
     ]
     assert line["level"] == "error"

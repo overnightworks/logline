@@ -10,8 +10,9 @@ import uvicorn
 from logline import REQUEST_EVENT, configure
 from logline.process_failures import PROCESS_CRASHED, THREAD_CRASHED
 from logline.standard import BASE_KEYS
-from logline.testing import LogLine, parse_lines
+from logline.testing import parse_lines
 from tests.support.apps import build_app
+from tests.support.loggers import CapturedLogs
 from tests.support.serving import serve
 from tests.support.standard import denied_field_names, denied_field_suffixes, event_name_pattern
 
@@ -24,12 +25,8 @@ async def _no_requests(_base_url: str) -> None:
     return None
 
 
-def _logged_lines(capsys: pytest.CaptureFixture[str]) -> list[LogLine]:
-    return parse_lines(capsys.readouterr().out)
-
-
 def test_every_line_of_a_served_request_is_json_in_the_record_shape(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("shape-service")
 
@@ -39,7 +36,7 @@ def test_every_line_of_a_served_request_is_json_in_the_record_shape(
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    lines = _logged_lines(capsys)
+    lines = captured_logs().all()
     loggers = {line["logger"] for line in lines}
     assert {"uvicorn.error", "some_library", "logline.request"} <= loggers
     for line in lines:
@@ -60,7 +57,7 @@ def test_every_line_of_a_served_request_is_json_in_the_record_shape(
 )
 def test_version_comes_from_service_version_or_is_null(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
     environment: dict[str, str],
     expected_version: str | None,
 ) -> None:
@@ -70,43 +67,43 @@ def test_version_comes_from_service_version_or_is_null(
 
     structlog.get_logger("tests").info("a line")
 
-    (line,) = _logged_lines(capsys)
+    (line,) = captured_logs().all()
     assert line["version"] == expected_version
 
 
-def test_a_line_outside_a_request_has_a_null_trace_id(capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_line_outside_a_request_has_a_null_trace_id(captured_logs: CapturedLogs) -> None:
     configure("outside")
 
     structlog.get_logger("tests").info("not in a request")
 
-    (line,) = _logged_lines(capsys)
+    (line,) = captured_logs().all()
     assert line["trace_id"] is None
 
 
-def test_a_line_adds_only_its_key_value_fields(capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_line_adds_only_its_key_value_fields(captured_logs: CapturedLogs) -> None:
     configure("fields")
 
     structlog.get_logger("tests").info("order placed", order_id="o-17", items=3)
 
-    (line,) = _logged_lines(capsys)
+    (line,) = captured_logs().all()
     assert line["event"] == "order placed"
     assert line["order_id"] == "o-17"
     assert line["items"] == 3
     assert line.keys() - BASE_KEYS == {"order_id", "items"}
 
 
-def test_a_caller_cannot_overwrite_a_base_field(capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_caller_cannot_overwrite_a_base_field(captured_logs: CapturedLogs) -> None:
     configure("honest")
 
     structlog.get_logger("tests").info("spoof", service="someone-else", level="critical")
 
-    (line,) = _logged_lines(capsys)
+    (line,) = captured_logs().all()
     assert line["service"] == "honest"
     assert line["level"] == "info"
 
 
 def test_a_library_records_extra_fields_reach_the_line_without_forging_it(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("honest")
 
@@ -116,7 +113,7 @@ def test_a_library_records_extra_fields_reach_the_line_without_forging_it(
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    (line,) = [line for line in _logged_lines(capsys) if line["logger"] == "some_library"]
+    (line,) = [line for line in captured_logs().all() if line["logger"] == "some_library"]
     assert line["room_id"] == "r-1"
     assert line["duration_ms"] == 12
     assert line["service"] == "honest"
@@ -127,7 +124,7 @@ def test_a_library_records_extra_fields_reach_the_line_without_forging_it(
 
 
 def test_a_structlog_line_keeps_only_scalar_fields_and_never_a_forged_traceback(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("honest")
 
@@ -137,13 +134,13 @@ def test_a_structlog_line_keeps_only_scalar_fields_and_never_a_forged_traceback(
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    (line,) = [line for line in _logged_lines(capsys) if line["logger"] == "tests.structlog"]
+    (line,) = [line for line in captured_logs().all() if line["logger"] == "tests.structlog"]
     assert line["order_id"] == "o-17"
     assert not {"connection", "nested", "exception"} & line.keys()
 
 
 def test_a_structlog_line_with_a_non_text_event_keeps_its_event_as_text(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("honest")
 
@@ -153,12 +150,12 @@ def test_a_structlog_line_with_a_non_text_event_keeps_its_event_as_text(
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    (line,) = [line for line in _logged_lines(capsys) if line["logger"] == "tests.event"]
+    (line,) = [line for line in captured_logs().all() if line["logger"] == "tests.event"]
     assert line["event"] == "{'inner': 1}"
 
 
 def test_a_structlog_line_without_an_event_keeps_its_fields_and_gains_no_event(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("honest")
 
@@ -168,7 +165,7 @@ def test_a_structlog_line_without_an_event_keeps_its_fields_and_gains_no_event(
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    (line,) = [line for line in _logged_lines(capsys) if line["logger"] == "tests.eventless"]
+    (line,) = [line for line in captured_logs().all() if line["logger"] == "tests.eventless"]
     assert line["order_id"] == "o-18"
     assert "event" not in line
 
@@ -193,32 +190,32 @@ def test_a_non_finite_float_is_null_on_both_write_paths(
     assert by_logger["tests.stdlib"]["floor"] is None
 
 
-def test_a_uvicorn_line_carries_no_color_message(capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_uvicorn_line_carries_no_color_message(captured_logs: CapturedLogs) -> None:
     configure("honest")
 
     serve(uvicorn.Config(build_app(), log_config=None), _no_requests)
 
-    startup = [line for line in _logged_lines(capsys) if line["logger"] == "uvicorn.error"]
+    startup = [line for line in captured_logs().all() if line["logger"] == "uvicorn.error"]
     assert startup
     assert all("color_message" not in line for line in startup)
 
 
-def test_a_structlog_field_named_color_message_stays(capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_structlog_field_named_color_message_stays(captured_logs: CapturedLogs) -> None:
     configure("honest")
 
     structlog.get_logger("tests").info("hue", color_message="teal")
 
-    (line,) = _logged_lines(capsys)
+    (line,) = captured_logs().all()
     assert line["color_message"] == "teal"
 
 
-def test_a_second_configure_does_not_duplicate_lines(capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_second_configure_does_not_duplicate_lines(captured_logs: CapturedLogs) -> None:
     configure("twice")
     configure("twice")
 
     logging.getLogger("some_library").warning("once")
 
-    assert len(_logged_lines(capsys)) == 1
+    assert len(captured_logs().all()) == 1
 
 
 @pytest.mark.parametrize(
@@ -344,7 +341,7 @@ def _raise_a_group() -> None:
     ],
 )
 def test_a_chained_exception_renders_every_type_and_message_in_order(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
     raiser: Callable[[], None],
     rendered_in_order: list[str],
 ) -> None:
@@ -355,7 +352,7 @@ def test_a_chained_exception_renders_every_type_and_message_in_order(
     except ValueError, ExceptionGroup:
         structlog.get_logger("tests").exception("failed")
 
-    (line,) = parse_lines(capsys.readouterr().out)
+    (line,) = captured_logs().all()
     text = str(line["exception"])
     positions = [text.index(part) for part in rendered_in_order]
     assert positions == sorted(positions)
@@ -368,7 +365,7 @@ def _denied_field_names() -> list[str]:
 
 @pytest.mark.parametrize("field_name", _denied_field_names())
 def test_a_field_on_the_deny_list_never_reaches_a_line(
-    capsys: pytest.CaptureFixture[str], field_name: str
+    captured_logs: CapturedLogs, field_name: str
 ) -> None:
     configure("denying")
 
@@ -378,20 +375,20 @@ def test_a_field_on_the_deny_list_never_reaches_a_line(
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    (line,) = [line for line in _logged_lines(capsys) if line["logger"] == "tests.denied"]
+    (line,) = [line for line in captured_logs().all() if line["logger"] == "tests.denied"]
     assert line["order_id"] == "o-17"
     assert field_name not in line.keys()
 
 
 @pytest.mark.parametrize("field_name", _denied_field_names())
 def test_a_library_records_denied_extra_field_never_reaches_a_line(
-    capsys: pytest.CaptureFixture[str], field_name: str
+    captured_logs: CapturedLogs, field_name: str
 ) -> None:
     configure("denying")
 
     logging.getLogger("some_library").warning("library line", extra={field_name: "value"})
 
-    (line,) = _logged_lines(capsys)
+    (line,) = captured_logs().all()
     assert field_name not in line.keys()
 
 

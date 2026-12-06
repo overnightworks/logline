@@ -14,7 +14,8 @@ from structlog.stdlib import ProcessorFormatter
 
 from logline import asyncio_records
 from logline.outgoing_trace import is_enabled, set_enabled
-from logline.testing import LoggerState
+from logline.testing import LoggerState, LogStream
+from tests.support.loggers import CapturedLogs
 
 pytest.register_assert_rewrite("tests.support")
 
@@ -51,6 +52,12 @@ def isolated_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
             state = replace(state, handlers=state.logger.handlers[:])
         state.restore()
     structlog.reset_defaults()
+
+
+@pytest.fixture
+def captured_logs(capsys: pytest.CaptureFixture[str]) -> CapturedLogs:
+    """Give the test a call that returns the lines written to stdout since the last call."""
+    return lambda: LogStream(capsys.readouterr().out)
 
 
 @pytest.fixture

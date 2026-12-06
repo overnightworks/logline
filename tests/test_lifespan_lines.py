@@ -14,9 +14,10 @@ from logline import RequestLineMiddleware, configure
 from logline.asgi import Message
 from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
-from logline.testing import LogStream, parse_lines
+from logline.testing import LogStream
 from tests.support.apps import build_app
-from tests.support.serving import serve
+from tests.support.loggers import CapturedLogs
+from tests.support.serving import send_a_malformed_websocket_upgrade, serve
 
 _FAILURE_MESSAGE = "lifespan failure message"
 _UVICORN_LOGGER = "uvicorn.error"
@@ -110,13 +111,13 @@ def _events(logs: LogStream, logger: str) -> list[object]:
     ],
 )
 def test_a_failed_lifespan_phase_is_one_error_line_with_its_traceback(
-    capsys: pytest.CaptureFixture[str], app: App, events: list[str]
+    captured_logs: CapturedLogs, app: App, events: list[str]
 ) -> None:
     configure("lifespan-service")
 
     _serve_lifespan(app, "on")
 
-    logs = LogStream(capsys.readouterr().out)
+    logs = captured_logs()
     assert _events(logs, LIFESPAN_LOGGER_NAME) == events
     failed = logs.of_logger(LIFESPAN_LOGGER_NAME)[-1]
     assert failed["level"] == "error"
@@ -127,13 +128,13 @@ def test_a_failed_lifespan_phase_is_one_error_line_with_its_traceback(
 
 
 def test_a_failure_reported_outside_an_exception_has_neither_error_type_nor_traceback(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("lifespan-service")
 
     _serve_lifespan(_behind_the_middleware(_reports_startup_failure_outside_an_exception), "on")
 
-    logs = LogStream(capsys.readouterr().out)
+    logs = captured_logs()
     (failed,) = logs.of_logger(LIFESPAN_LOGGER_NAME)
     assert failed["event"] == "app_startup.failed"
     assert failed.keys() == BASE_KEYS
@@ -141,34 +142,52 @@ def test_a_failure_reported_outside_an_exception_has_neither_error_type_nor_trac
 
 
 def test_an_exception_before_startup_was_received_writes_no_lifespan_line(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("lifespan-service")
 
     _serve_lifespan(_behind_the_middleware(_raises_before_receiving_startup), "auto")
 
-    assert LogStream(capsys.readouterr().out).of_logger(LIFESPAN_LOGGER_NAME) == []
+    assert captured_logs().of_logger(LIFESPAN_LOGGER_NAME) == []
 
 
-def test_the_completed_lines_follow_the_root_level(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("logger", "drive"),
+    [
+        pytest.param(
+            LIFESPAN_LOGGER_NAME,
+            lambda: _serve_lifespan(build_app(), "on"),
+            id="the completed lifespan lines",
+        ),
+        pytest.param(
+            _UVICORN_LOGGER,
+            lambda: send_a_malformed_websocket_upgrade("websockets-sansio"),
+            id="the websocket refusal line",
+        ),
+    ],
+)
+def test_below_the_root_level_a_logger_writes_no_line(
+    captured_logs: CapturedLogs,
+    monkeypatch: pytest.MonkeyPatch,
+    logger: str,
+    drive: Callable[[], None],
 ) -> None:
     monkeypatch.setenv("LOG_LEVEL", "warning")
     configure("lifespan-service")
 
-    _serve_lifespan(build_app(), "on")
+    drive()
 
-    assert LogStream(capsys.readouterr().out).of_logger(LIFESPAN_LOGGER_NAME) == []
+    assert captured_logs().of_logger(logger) == []
 
 
 def test_a_completed_lifespan_is_one_info_line_for_each_phase(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("lifespan-service")
 
     _serve_lifespan(build_app(), "on")
 
-    lines = LogStream(capsys.readouterr().out).of_logger(LIFESPAN_LOGGER_NAME)
+    lines = captured_logs().of_logger(LIFESPAN_LOGGER_NAME)
     assert [(line["level"], line["event"]) for line in lines] == [
         ("info", "app_startup.completed"),
         ("info", "app_shutdown.completed"),
@@ -177,13 +196,13 @@ def test_a_completed_lifespan_is_one_info_line_for_each_phase(
 
 
 def test_an_app_without_the_middleware_writes_no_lifespan_line(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("lifespan-service")
 
     _serve_lifespan(_answers_the_lifespan, "on")
 
-    lines = parse_lines(capsys.readouterr().out)
+    lines = captured_logs().all()
     assert not [line for line in lines if str(line["event"]).startswith("app_")]
 
 

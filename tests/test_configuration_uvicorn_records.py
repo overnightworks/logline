@@ -14,14 +14,14 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
 from logline import configure
-from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
-from logline.testing import LogLine, LogStream, parse_lines
+from logline.testing import LogLine, LogStream
 from tests.support.apps import (
     WEBSOCKET_DENIED_PATH,
     WEBSOCKET_DENIED_STATUS,
     build_app,
 )
+from tests.support.loggers import CapturedLogs
 from tests.support.raw_app import (
     HELD_PATH,
     NO_COMPLETION_PATH,
@@ -29,31 +29,19 @@ from tests.support.raw_app import (
     RETURNS_VALUE_PATH,
     RawApp,
 )
-from tests.support.serving import HTTP_IMPLEMENTATIONS, WrittenEvents, serve
+from tests.support.serving import (
+    HTTP_IMPLEMENTATIONS,
+    WrittenEvents,
+    send_a_malformed_websocket_upgrade,
+    send_a_raw_request_answered_with_400,
+    serve,
+)
 
 _UVICORN_LOGGER = "uvicorn.error"
 _LOCAL_HOST = "127.0.0.1"
 # TEST-NET-1 (RFC 5737): no local interface owns it, so binding fails without any network.
 _UNOWNED_HOST = "203.0.113.1"
 _REQUEST_SECRET = "request-secret"
-
-
-def _coded_lines(output: str, event_prefix: str) -> list[LogLine]:
-    return [
-        line
-        for line in LogStream(output).of_logger(_UVICORN_LOGGER)
-        if str(line["event"]).startswith(event_prefix)
-    ]
-
-
-def _lines_at(output: str, level: str) -> list[LogLine]:
-    lines = LogStream(output).of_logger(_UVICORN_LOGGER)
-    return [line for line in lines if line["level"] == level]
-
-
-def _the_one_line(output: str, event: str) -> LogLine:
-    (line,) = [line for line in _coded_lines(output, event) if line["event"] == event]
-    return line
 
 
 def _content_of(line: LogLine) -> str:
@@ -84,12 +72,9 @@ def _unowned_address_failure() -> tuple[str, ...]:
 
 def _malformed_request() -> tuple[str, ...]:
     async def exercise(base_url: str) -> None:
-        host, port = base_url.removeprefix("http://").split(":")
-        reader, writer = await asyncio.open_connection(host, int(port))
-        writer.write(f"not an http request {_REQUEST_SECRET}\r\n\r\n".encode())
-        await writer.drain()
-        assert (await reader.readline()).startswith(b"HTTP/1.1 400")
-        writer.close()
+        await send_a_raw_request_answered_with_400(
+            base_url, lambda _host: f"not an http request {_REQUEST_SECRET}\r\n\r\n"
+        )
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
     return ()
@@ -251,7 +236,7 @@ def _failure_cases(http: str) -> list[object]:
     ],
 )
 def test_a_uvicorn_failure_logs_one_literal_event_with_its_code(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
     drive: Callable[[], tuple[str, ...]],
     level: str,
     expected: LogLine,
@@ -261,9 +246,9 @@ def test_a_uvicorn_failure_logs_one_literal_event_with_its_code(
 
     forbidden_in_content = drive()
 
-    output = capsys.readouterr().out
-    line = _the_one_line(output, str(expected["event"]))
-    assert len(_lines_at(output, level)) == 1
+    logs = captured_logs()
+    (line,) = logs.events(str(expected["event"]), logger=_UVICORN_LOGGER)
+    assert len([line for line in logs.of_logger(_UVICORN_LOGGER) if line["level"] == level]) == 1
     assert line["level"] == level
     assert expected.items() <= line.items()
     assert line.keys() <= {*BASE_KEYS, "reason", "error_type", "exception"}
@@ -296,7 +281,7 @@ def test_a_uvicorn_failure_logs_one_literal_event_with_its_code(
     ],
 )
 def test_an_unknown_uvicorn_record_becomes_one_coded_line_without_its_text(
-    capsys: pytest.CaptureFixture[str], message: object, arguments: tuple[str, ...]
+    captured_logs: CapturedLogs, message: object, arguments: tuple[str, ...]
 ) -> None:
     configure("uvicorn-service")
 
@@ -305,33 +290,17 @@ def test_an_unknown_uvicorn_record_becomes_one_coded_line_without_its_text(
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    line = _the_one_line(capsys.readouterr().out, "uvicorn.unknown_record")
+    (line,) = captured_logs().events("uvicorn.unknown_record", logger=_UVICORN_LOGGER)
     assert line["level"] == "warning"
     assert line.keys() == BASE_KEYS
     assert "detail" not in _content_of(line)
 
 
-def _malformed_upgrade(implementation: str) -> None:
-    async def exercise(base_url: str) -> None:
-        host, port = base_url.removeprefix("http://").split(":")
-        reader, writer = await asyncio.open_connection(host, int(port))
-        # An upgrade without its `Sec-WebSocket-Key`, which websockets answers before any app task.
-        writer.write(
-            f"GET {WEBSOCKET_DENIED_PATH} HTTP/1.1\r\nHost: {host}\r\nConnection: Upgrade\r\n"
-            "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\r\n".encode()
-        )
-        await writer.drain()
-        assert (await reader.readline()).startswith(b"HTTP/1.1 400")
-        writer.close()
-
-    serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
-
-
-def _websocket_lines(output: str) -> list[tuple[str, str, object]]:
+def _websocket_lines(logs: LogStream) -> list[tuple[str, str, object]]:
     """The `(level, event, status)` of each WebSocket line of the server, in the order written."""
     return [
         (str(line["level"]), str(line["event"]), line.get("status"))
-        for line in LogStream(output).of_logger(_UVICORN_LOGGER)
+        for line in logs.of_logger(_UVICORN_LOGGER)
         if str(line["event"]).startswith("websocket_")
     ]
 
@@ -341,21 +310,21 @@ _MALFORMED_UPGRADE_STATUS = 400
 
 
 def test_a_malformed_websocket_upgrade_logs_one_literal_refusal(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("uvicorn-service")
 
-    _malformed_upgrade("websockets-sansio")
+    send_a_malformed_websocket_upgrade("websockets-sansio")
 
-    output = capsys.readouterr().out
-    assert _websocket_lines(output) == [("info", _REFUSED, _MALFORMED_UPGRADE_STATUS)]
-    (line,) = _coded_lines(output, "websocket_")
+    logs = captured_logs()
+    assert _websocket_lines(logs) == [("info", _REFUSED, _MALFORMED_UPGRADE_STATUS)]
+    (line,) = logs.events(_REFUSED, logger=_UVICORN_LOGGER)
     assert line.keys() <= {*BASE_KEYS, "status"}
     assert "Bad Request" not in _content_of(line)
 
 
 def test_a_denied_upgrade_of_uvicorns_older_websockets_implementation_logs_its_refusal_too(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("uvicorn-service")
 
@@ -366,19 +335,7 @@ def test_a_denied_upgrade_of_uvicorns_older_websockets_implementation_logs_its_r
 
     serve(uvicorn.Config(build_app(), log_config=None, ws="websockets"), exercise)
 
-    output = capsys.readouterr().out
-    assert _websocket_lines(output) == [("info", _REFUSED, WEBSOCKET_DENIED_STATUS)]
-
-
-def test_a_websocket_refusal_below_the_root_level_writes_no_line(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("LOG_LEVEL", "warning")
-    configure("uvicorn-service")
-
-    _malformed_upgrade("websockets-sansio")
-
-    assert LogStream(capsys.readouterr().out).of_logger(_UVICORN_LOGGER) == []
+    assert _websocket_lines(captured_logs()) == [("info", _REFUSED, WEBSOCKET_DENIED_STATUS)]
 
 
 def _start_and_stop(config: uvicorn.Config) -> None:
@@ -425,15 +382,6 @@ _LIFECYCLE_EVENTS_WITHOUT_THE_LIFESPAN = [
 ]
 
 
-def _uvicorn_lines(output: str) -> list[LogLine]:
-    """The lines of uvicorn and of the lifespan, in the order written."""
-    return [
-        line
-        for line in parse_lines(output)
-        if line["logger"] in {_UVICORN_LOGGER, LIFESPAN_LOGGER_NAME}
-    ]
-
-
 @pytest.mark.parametrize(
     ("config_for", "events"),
     [
@@ -448,7 +396,7 @@ def _uvicorn_lines(output: str) -> list[LogLine]:
     ],
 )
 def test_a_start_and_stop_logs_only_the_literal_lifecycle_events(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
     tmp_path: Path,
     config_for: Callable[[Path], uvicorn.Config],
     events: list[str],
@@ -457,7 +405,7 @@ def test_a_start_and_stop_logs_only_the_literal_lifecycle_events(
 
     _start_and_stop(config_for(tmp_path))
 
-    lines = _uvicorn_lines(capsys.readouterr().out)
+    lines = captured_logs().all()
     assert [(line["level"], line["event"]) for line in lines] == [
         ("info", event) for event in events
     ]
@@ -466,14 +414,14 @@ def test_a_start_and_stop_logs_only_the_literal_lifecycle_events(
 
 
 def test_a_second_configure_leaves_the_uvicorn_lines_as_they_were(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("uvicorn-service")
     configure("uvicorn-service")
 
-    _malformed_upgrade("websockets-sansio")
+    send_a_malformed_websocket_upgrade("websockets-sansio")
 
-    lines = _uvicorn_lines(capsys.readouterr().out)
+    lines = captured_logs().all()
     assert [(line["level"], line["event"]) for line in lines] == [
         ("info", "server_process.started"),
         ("info", "app_startup.completed"),
@@ -485,7 +433,7 @@ def test_a_second_configure_leaves_the_uvicorn_lines_as_they_were(
 
 
 def test_a_record_without_exc_info_and_with_odd_args_passes_the_filter(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("uvicorn-service")
     uvicorn_logger = logging.getLogger(_UVICORN_LOGGER)
@@ -495,26 +443,27 @@ def test_a_record_without_exc_info_and_with_odd_args_passes_the_filter(
             logging.LogRecord(_UVICORN_LOGGER, logging.ERROR, __file__, 0, template, (), None)
         )
 
-    lines = LogStream(capsys.readouterr().out).of_logger(_UVICORN_LOGGER)
+    lines = captured_logs().of_logger(_UVICORN_LOGGER)
     assert [line["event"] for line in lines] == ["asgi_app.failed", "websocket_upgrade.refused"]
     assert not {"error_type", "status"} & {key for line in lines for key in line}
 
 
 def test_a_websocket_under_the_debug_level_never_enables_uvicorn_debug_records(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    captured_logs: CapturedLogs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("LOG_LEVEL", "debug")
     configure("uvicorn-service")
 
-    _malformed_upgrade("websockets-sansio")
+    send_a_malformed_websocket_upgrade("websockets-sansio")
 
     assert not logging.getLogger("uvicorn.error").isEnabledFor(logging.DEBUG)
-    assert _the_one_line(capsys.readouterr().out, _REFUSED)["level"] == "info"
+    (line,) = captured_logs().events(_REFUSED, logger=_UVICORN_LOGGER)
+    assert line["level"] == "info"
 
 
 @pytest.mark.parametrize("http", HTTP_IMPLEMENTATIONS)
 def test_an_upgrade_without_a_websocket_library_logs_both_refusals(
-    capsys: pytest.CaptureFixture[str], http: str
+    captured_logs: CapturedLogs, http: str
 ) -> None:
     configure("uvicorn-service")
 
@@ -524,7 +473,11 @@ def test_an_upgrade_without_a_websocket_library_logs_both_refusals(
 
     serve(uvicorn.Config(RawApp(), log_config=None, lifespan="off", http=http, ws="none"), exercise)
 
-    lines = _coded_lines(capsys.readouterr().out, "http_request.")
+    lines = [
+        line
+        for line in captured_logs().of_logger(_UVICORN_LOGGER)
+        if str(line["event"]).startswith("http_request.")
+    ]
     assert [(line["level"], line["event"], line["reason"]) for line in lines] == [
         ("warning", "http_request.refused", "unsupported_upgrade"),
         ("warning", "http_request.refused", "websocket_library_missing"),
@@ -532,13 +485,13 @@ def test_an_upgrade_without_a_websocket_library_logs_both_refusals(
 
 
 def test_an_app_without_a_lifespan_logs_one_literal_line(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("uvicorn-service")
 
     serve(uvicorn.Config(RawApp(), log_config=None), _no_exercise)
 
-    lines = LogStream(capsys.readouterr().out).of_logger(_UVICORN_LOGGER)
+    lines = captured_logs().of_logger(_UVICORN_LOGGER)
     assert "app_lifespan.unsupported" in [line["event"] for line in lines]
     assert {line["event"] for line in lines} <= {
         "server_process.started",
@@ -555,7 +508,7 @@ async def _no_exercise(_base_url: str) -> None:
 
 @pytest.mark.parametrize("http", HTTP_IMPLEMENTATIONS)
 def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
-    capsys: pytest.CaptureFixture[str], http: str
+    captured_logs: CapturedLogs, http: str
 ) -> None:
     configure("uvicorn-service")
 
@@ -571,7 +524,7 @@ def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
         )
         serve(config, exercise)
 
-    lines = LogStream(capsys.readouterr().out).of_logger(_UVICORN_LOGGER)
+    lines = captured_logs().of_logger(_UVICORN_LOGGER)
     assert [(line["level"], line["event"]) for line in lines] == [
         ("info", "server_process.started"),
         ("info", "server_process.limit_reached"),
@@ -608,7 +561,7 @@ def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
     ],
 )
 def test_a_record_of_a_template_the_real_servers_do_not_reach_in_range_is_coded_without_its_text(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
     template: str,
     arguments: tuple[str, ...],
     exc_info: str | None,
@@ -624,7 +577,7 @@ def test_a_record_of_a_template_the_real_servers_do_not_reach_in_range_is_coded_
         )
     )
 
-    (line,) = LogStream(capsys.readouterr().out).of_logger(_UVICORN_LOGGER)
+    (line,) = captured_logs().of_logger(_UVICORN_LOGGER)
     assert line["level"] == "warning"
     assert expected.items() <= line.items()
     assert line.keys() <= {*BASE_KEYS, "reason"}

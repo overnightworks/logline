@@ -3,9 +3,10 @@ import logging
 import pytest
 
 from logline import Outcome, StepTimer, configure
-from logline.testing import LogLine, LogStream, parse_lines
+from logline.testing import LogLine, LogStream
 from logline.trace import current_trace_id
 from tests.support.incoming_trace import INCOMING_TRACE_ID, INCOMING_TRACEPARENT
+from tests.support.loggers import CapturedLogs
 from tests.support.serving import get, serve_requests, serve_requests_answered
 from tests.support.step_routes import (
     STEP,
@@ -569,7 +570,7 @@ def test_a_step_line_is_written_through_the_logger_the_caller_names_without_conf
 
 @pytest.mark.parametrize("enters_a_block", [True, False], ids=["block", "end"])
 def test_a_step_outside_any_trace_writes_null_span_ids_and_starts_no_trace(
-    capsys: pytest.CaptureFixture[str], enters_a_block: bool
+    captured_logs: CapturedLogs, enters_a_block: bool
 ) -> None:
     configure("step-service")
     step = StepTimer(STEP_EVENT, logging.getLogger(STEP_LOGGER))
@@ -580,7 +581,7 @@ def test_a_step_outside_any_trace_writes_null_span_ids_and_starts_no_trace(
     else:
         step.end()
 
-    (line,) = parse_lines(capsys.readouterr().out)
+    (line,) = captured_logs().all()
     assert (line["span_id"], line["parent_span_id"], line["trace_id"]) == (None, None, None)
     assert current_trace_id() is None
 

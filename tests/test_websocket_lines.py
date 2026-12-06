@@ -10,7 +10,7 @@ from websockets.exceptions import InvalidHandshake
 
 from logline import Outcome, configure
 from logline.standard import BASE_KEYS, CLOSING_LINE_KEYS
-from logline.testing import LogLine, LogStream
+from logline.testing import LogLine
 from tests.support.apps import (
     HOST_CLIENT_IP,
     HOST_ROUTE,
@@ -30,6 +30,7 @@ from tests.support.apps import (
     build_app,
 )
 from tests.support.incoming_trace import INCOMING_TRACE_ID, INCOMING_TRACEPARENT
+from tests.support.loggers import CapturedLogs
 from tests.support.serving import serve
 from tests.support.standard import assert_carried_only_under_person_fields
 
@@ -156,7 +157,7 @@ def _serve_sessions(sessions: list[Session], implementation: str, *, concurrentl
 @pytest.mark.parametrize(("implementation", "absent_events"), _IMPLEMENTATIONS)
 @pytest.mark.parametrize("session", _SESSIONS)
 def test_a_websocket_session_writes_one_line_when_it_ends(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
     session: Session,
     implementation: str,
     absent_events: set[str],
@@ -165,7 +166,7 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
 
     _serve_sessions([session], implementation, concurrently=False)
 
-    logs = LogStream(capsys.readouterr().out)
+    logs = captured_logs()
     (line,) = logs.session_lines()
     assert session.expected.items() <= line.items()
     allowed = {
@@ -185,26 +186,26 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
 
 
 def test_a_websocket_session_line_carries_the_sub_and_the_client_address_only_under_person_fields(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("socket-service")
 
     _serve_sessions([_OK_BY_SERVER], _SINGLE_IMPLEMENTATION, concurrently=False)
 
-    (line,) = LogStream(capsys.readouterr().out).session_lines()
+    (line,) = captured_logs().session_lines()
     assert_carried_only_under_person_fields(line, SUB, HOST_CLIENT_IP)
 
 
 @pytest.mark.parametrize("implementation", _IMPLEMENTATION_NAMES)
 @pytest.mark.parametrize("session", _SESSIONS)
 def test_every_line_of_a_websocket_session_carries_the_sessions_trace_id(
-    capsys: pytest.CaptureFixture[str], session: Session, implementation: str
+    captured_logs: CapturedLogs, session: Session, implementation: str
 ) -> None:
     configure("socket-service")
 
     _serve_sessions([session], implementation, concurrently=False)
 
-    logs = LogStream(capsys.readouterr().out)
+    logs = captured_logs()
     (session_line,) = logs.session_lines()
     (app_line,) = logs.of_logger(SESSION_LOGGER)
     assert app_line["event"] == SESSION_EVENT_IN_APP
@@ -217,7 +218,7 @@ def test_every_line_of_a_websocket_session_carries_the_sessions_trace_id(
 
 
 def test_concurrent_sessions_each_write_their_own_line(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("socket-service")
 
@@ -225,7 +226,7 @@ def test_concurrent_sessions_each_write_their_own_line(
         [_DENIED, _NOT_ANSWERED, _OK_BY_SERVER] * 2, _SINGLE_IMPLEMENTATION, concurrently=True
     )
 
-    logs = LogStream(capsys.readouterr().out)
+    logs = captured_logs()
     assert Counter((line["outcome"], line.get("status")) for line in logs.session_lines()) == {
         (Outcome.REFUSED, WEBSOCKET_DENIED_STATUS): 2,
         (Outcome.FAILED, 500): 2,
@@ -239,7 +240,7 @@ def test_concurrent_sessions_each_write_their_own_line(
 
 
 def test_a_websocket_session_line_keeps_the_sessions_trace_id_when_the_handler_leaks_a_context(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("socket-service")
 
@@ -251,6 +252,6 @@ def test_a_websocket_session_line_keeps_the_sessions_trace_id_when_the_handler_l
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    (line,) = LogStream(capsys.readouterr().out).session_lines()
+    (line,) = captured_logs().session_lines()
     assert line["trace_id"] == INCOMING_TRACE_ID
     assert line["trace_id"] != LEAKED_TRACE_ID

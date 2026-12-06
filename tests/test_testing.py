@@ -24,7 +24,7 @@ from logline.request import REQUEST_LOGGER_NAME
 from logline.testing import LogLine, LogStream, captured, configured, parse_lines
 from logline.trace import current_trace_id
 from tests.support.incoming_trace import INCOMING_TRACE_ID
-from tests.support.loggers import logger_settings
+from tests.support.loggers import CapturedLogs, logger_settings
 from tests.support.outgoing_clients import CLIENTS, TRACEPARENT, EchoServer, inside_a_request
 
 
@@ -55,11 +55,11 @@ def _leave_logging_in_a_host_state() -> None:
     logging.getLogger().setLevel(logging.DEBUG)
 
 
-def test_lines_inside_the_block_are_json(capsys: pytest.CaptureFixture[str]) -> None:
+def test_lines_inside_the_block_are_json(captured_logs: CapturedLogs) -> None:
     with configured("inside"):
         logging.getLogger("some_library").warning("a line")
 
-    (line,) = parse_lines(capsys.readouterr().out)
+    (line,) = captured_logs().all()
     assert (line["service"], line["event"]) == ("inside", "a line")
 
 
@@ -103,7 +103,7 @@ def test_a_failing_block_still_restores_the_logging() -> None:
 
 
 def test_blocks_in_a_row_each_restore_and_no_handler_accumulates(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     before = _seen()
 
@@ -113,21 +113,21 @@ def test_blocks_in_a_row_each_restore_and_no_handler_accumulates(
         logging.getLogger("some_library").warning("in the second")
 
     assert _seen() == before
-    assert [line["event"] for line in parse_lines(capsys.readouterr().out)] == [
+    assert [line["event"] for line in captured_logs().all()] == [
         "in the first",
         "in the second",
     ]
 
 
 def test_a_block_inside_a_process_configured_earlier_restores_that_configuration(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     configure("outer")
     with configured("inner"):
         logging.getLogger("some_library").warning("inner line")
     logging.getLogger("some_library").warning("outer line")
 
-    services = {line["event"]: line["service"] for line in parse_lines(capsys.readouterr().out)}
+    services = {line["event"]: line["service"] for line in captured_logs().all()}
     assert services == {"inner line": "inner", "outer line": "outer"}
 
 

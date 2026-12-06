@@ -18,6 +18,7 @@ from tests.support.failing_process import (
     raise_the_failure,
 )
 from tests.support.incoming_trace import INCOMING_TRACE_ID, INCOMING_TRACEPARENT
+from tests.support.loggers import CapturedLogs
 from tests.support.outgoing_clients import A_CALLERS_TRACEPARENT, inside_a_request
 from tests.support.serving import serve
 from tests.support.standard import outside_the_traceback
@@ -139,10 +140,6 @@ def _start_a_task_waiting_for_a_future(loop: asyncio.AbstractEventLoop) -> None:
     loop.create_task(wait_for_it())
 
 
-def _the_asyncio_lines(output: str) -> list[LogLine]:
-    return LogStream(output).of_logger(_ASYNCIO_LOGGER)
-
-
 @pytest.mark.parametrize(
     ("main", "event"),
     [
@@ -178,7 +175,7 @@ def test_a_failure_asyncio_reports_writes_one_coded_error_line_without_its_text(
         asyncio.run(main())
 
     captured = capsys.readouterr()
-    (line,) = _the_asyncio_lines(captured.out)
+    (line,) = LogStream(captured.out).of_logger(_ASYNCIO_LOGGER)
     assert (line["event"], line["level"], line["error_type"]) == (event, "error", "RuntimeError")
     assert line.keys() == _FAILURE_KEYS
     assert SECRET in str(line["exception"])
@@ -196,42 +193,42 @@ def test_a_failed_callback_line_carries_none_of_the_callbacks_arguments(
 
 
 def test_a_task_destroyed_while_pending_writes_an_unknown_record_without_exception(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     with configured("asyncio-destroyed"):
         asyncio.run(_forget_a_stuck_task())
 
-    (line,) = _the_asyncio_lines(capsys.readouterr().out)
+    (line,) = captured_logs().of_logger(_ASYNCIO_LOGGER)
     assert (line["event"], line["level"]) == (_UNKNOWN_RECORD, "error")
     assert line.keys() == BASE_KEYS
 
 
 @pytest.mark.parametrize("level", [logging.INFO, logging.WARNING, logging.ERROR])
 def test_a_record_asyncio_writes_without_an_exception_is_named_at_its_own_level(
-    capsys: pytest.CaptureFixture[str], level: int
+    captured_logs: CapturedLogs, level: int
 ) -> None:
     with configured("asyncio-unknown"):
         logging.getLogger(_ASYNCIO_LOGGER).log(
             level, "Executing %s took %.3f seconds", _ARGUMENT_TEXT, 1
         )
 
-    (line,) = _the_asyncio_lines(capsys.readouterr().out)
+    (line,) = captured_logs().of_logger(_ASYNCIO_LOGGER)
     assert (line["event"], line["level"]) == (_UNKNOWN_RECORD, logging.getLevelName(level).lower())
     assert _ARGUMENT_TEXT not in str(line)
 
 
 def test_a_record_asyncio_writes_without_an_exception_inside_a_trace_carries_no_trace(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     with configured("asyncio-unknown-in-trace"), inside_a_request():
         logging.getLogger(_ASYNCIO_LOGGER).warning("Executing %s took too long", _ARGUMENT_TEXT)
 
-    (line,) = _the_asyncio_lines(capsys.readouterr().out)
+    (line,) = captured_logs().of_logger(_ASYNCIO_LOGGER)
     assert (line["event"], line["trace_id"]) == (_UNKNOWN_RECORD, None)
 
 
 def test_a_record_asyncio_writes_with_an_exception_outside_its_handler_is_a_callback_failure(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     with configured("asyncio-direct"), inside_a_request():
         try:
@@ -239,7 +236,7 @@ def test_a_record_asyncio_writes_with_an_exception_outside_its_handler_is_a_call
         except RuntimeError:
             logging.getLogger(_ASYNCIO_LOGGER).warning("Exception in a loop", exc_info=True)
 
-    (line,) = _the_asyncio_lines(capsys.readouterr().out)
+    (line,) = captured_logs().of_logger(_ASYNCIO_LOGGER)
     assert (line["event"], line["level"], line["error_type"]) == (
         _CALLBACK_FAILED,
         "error",
@@ -250,14 +247,14 @@ def test_a_record_asyncio_writes_with_an_exception_outside_its_handler_is_a_call
 
 
 def test_a_record_below_info_passes_as_asyncio_wrote_it(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    captured_logs: CapturedLogs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("LOG_LEVEL", "debug")
 
     with configured("asyncio-debug"):
         logging.getLogger(_ASYNCIO_LOGGER).debug("Using %s", "a selector")
 
-    (line,) = _the_asyncio_lines(capsys.readouterr().out)
+    (line,) = captured_logs().of_logger(_ASYNCIO_LOGGER)
     assert (line["event"], line["level"]) == ("Using a selector", "debug")
 
 
@@ -278,7 +275,7 @@ def test_a_host_exception_handler_wins_over_the_coded_line(
 
 
 def test_a_host_handler_that_falls_back_writes_the_coded_line_with_the_tasks_trace(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     async def main() -> None:
         loop = asyncio.get_running_loop()
@@ -291,12 +288,12 @@ def test_a_host_handler_that_falls_back_writes_the_coded_line_with_the_tasks_tra
     with configured("asyncio-fallback"):
         asyncio.run(main())
 
-    (line,) = _the_asyncio_lines(capsys.readouterr().out)
+    (line,) = captured_logs().of_logger(_ASYNCIO_LOGGER)
     assert (line["event"], line["trace_id"]) == (_TASK_FAILED, INCOMING_TRACE_ID)
 
 
 def test_a_failed_task_reported_by_itself_inside_its_own_context_carries_its_trace(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     async def report_from_inside_the_task() -> None:
         task = asyncio.current_task()
@@ -311,7 +308,7 @@ def test_a_failed_task_reported_by_itself_inside_its_own_context_carries_its_tra
     with configured("asyncio-entered"):
         asyncio.run(main())
 
-    (line,) = _the_asyncio_lines(capsys.readouterr().out)
+    (line,) = captured_logs().of_logger(_ASYNCIO_LOGGER)
     assert line["trace_id"] == INCOMING_TRACE_ID
 
 
@@ -325,7 +322,7 @@ class _LookupFails(dict[str, object]):
 
 
 def test_a_context_logline_cannot_read_still_writes_one_coded_line_and_raises_nothing(
-    capsys: pytest.CaptureFixture[str],
+    captured_logs: CapturedLogs,
 ) -> None:
     async def main() -> None:
         loop = asyncio.get_running_loop()
@@ -336,7 +333,7 @@ def test_a_context_logline_cannot_read_still_writes_one_coded_line_and_raises_no
     with configured("asyncio-unreadable"):
         asyncio.run(main())
 
-    (line,) = _the_asyncio_lines(capsys.readouterr().out)
+    (line,) = captured_logs().of_logger(_ASYNCIO_LOGGER)
     assert (line["event"], line["error_type"]) == (_CALLBACK_FAILED, "RuntimeError")
 
 
@@ -347,7 +344,7 @@ def test_a_context_whose_exception_is_not_an_exception_writes_one_unknown_record
         asyncio.run(_report(lambda _loop: {"message": "m", "exception": "not an exception"})())
 
     captured = capsys.readouterr()
-    (line,) = _the_asyncio_lines(captured.out)
+    (line,) = LogStream(captured.out).of_logger(_ASYNCIO_LOGGER)
     assert (line["event"], line.keys(), captured.err) == (_UNKNOWN_RECORD, BASE_KEYS, "")
 
 
@@ -391,7 +388,7 @@ class _FailuresLeftBehind:
 
 
 def _lines_after_requests(
-    capsys: pytest.CaptureFixture[str], requests: list[tuple[str, str]]
+    captured_logs: CapturedLogs, requests: list[tuple[str, str]]
 ) -> list[LogLine]:
     """Serve the app behind the middleware, make each request with its `traceparent` in turn."""
 
@@ -405,7 +402,7 @@ def _lines_after_requests(
             RequestLineMiddleware(_FailuresLeftBehind()), log_config=None, lifespan="off"
         )
         serve(config, exercise)
-    return _the_asyncio_lines(capsys.readouterr().out)
+    return captured_logs().of_logger(_ASYNCIO_LOGGER)
 
 
 @pytest.mark.parametrize(
@@ -417,10 +414,10 @@ def _lines_after_requests(
     ],
 )
 def test_a_failure_carries_the_trace_of_the_request_that_started_it_not_the_current_one(
-    capsys: pytest.CaptureFixture[str], path: str, event: str, trace_id: str | None
+    captured_logs: CapturedLogs, path: str, event: str, trace_id: str | None
 ) -> None:
     lines = _lines_after_requests(
-        capsys, [(path, INCOMING_TRACEPARENT), ("/collect", A_CALLERS_TRACEPARENT)]
+        captured_logs, [(path, INCOMING_TRACEPARENT), ("/collect", A_CALLERS_TRACEPARENT)]
     )
 
     (line,) = lines
