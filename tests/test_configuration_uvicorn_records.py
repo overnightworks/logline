@@ -16,12 +16,12 @@ from websockets.exceptions import ConnectionClosed, InvalidHandshake
 from logline import configure
 from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
+from logline.testing import LogLine, LogStream, parse_lines
 from tests.support.apps import (
     WEBSOCKET_DENIED_PATH,
     WEBSOCKET_DENIED_STATUS,
     build_app,
 )
-from tests.support.lines import Line, json_lines, lines_of
 from tests.support.raw_app import (
     HELD_PATH,
     NO_COMPLETION_PATH,
@@ -38,25 +38,25 @@ _UNOWNED_HOST = "203.0.113.1"
 _REQUEST_SECRET = "request-secret"
 
 
-def _coded_lines(output: str, event_prefix: str) -> list[Line]:
+def _coded_lines(output: str, event_prefix: str) -> list[LogLine]:
     return [
         line
-        for line in lines_of(json_lines(output), _UVICORN_LOGGER)
+        for line in LogStream(output).of_logger(_UVICORN_LOGGER)
         if str(line["event"]).startswith(event_prefix)
     ]
 
 
-def _lines_at(output: str, level: str) -> list[Line]:
-    lines = lines_of(json_lines(output), _UVICORN_LOGGER)
+def _lines_at(output: str, level: str) -> list[LogLine]:
+    lines = LogStream(output).of_logger(_UVICORN_LOGGER)
     return [line for line in lines if line["level"] == level]
 
 
-def _the_one_line(output: str, event: str) -> Line:
+def _the_one_line(output: str, event: str) -> LogLine:
     (line,) = [line for line in _coded_lines(output, event) if line["event"] == event]
     return line
 
 
-def _content_of(line: Line) -> str:
+def _content_of(line: LogLine) -> str:
     """The line without its timestamp and traceback, which no host, port or path should reach."""
     return json.dumps({key: value for key, value in line.items() if key not in {"ts", "exception"}})
 
@@ -254,7 +254,7 @@ def test_a_uvicorn_failure_logs_one_literal_event_with_its_code(
     capsys: pytest.CaptureFixture[str],
     drive: Callable[[], tuple[str, ...]],
     level: str,
-    expected: Line,
+    expected: LogLine,
     has_traceback: bool,
 ) -> None:
     configure("uvicorn-service")
@@ -331,7 +331,7 @@ def _websocket_lines(output: str) -> list[tuple[str, str, object]]:
     """The `(level, event, status)` of each WebSocket line of the server, in the order written."""
     return [
         (str(line["level"]), str(line["event"]), line.get("status"))
-        for line in lines_of(json_lines(output), _UVICORN_LOGGER)
+        for line in LogStream(output).of_logger(_UVICORN_LOGGER)
         if str(line["event"]).startswith("websocket_")
     ]
 
@@ -378,7 +378,7 @@ def test_a_websocket_refusal_below_the_root_level_writes_no_line(
 
     _malformed_upgrade("websockets-sansio")
 
-    assert lines_of(json_lines(capsys.readouterr().out), _UVICORN_LOGGER) == []
+    assert LogStream(capsys.readouterr().out).of_logger(_UVICORN_LOGGER) == []
 
 
 def _start_and_stop(config: uvicorn.Config) -> None:
@@ -425,11 +425,11 @@ _LIFECYCLE_EVENTS_WITHOUT_THE_LIFESPAN = [
 ]
 
 
-def _uvicorn_lines(output: str) -> list[Line]:
+def _uvicorn_lines(output: str) -> list[LogLine]:
     """The lines of uvicorn and of the lifespan, in the order written."""
     return [
         line
-        for line in json_lines(output)
+        for line in parse_lines(output)
         if line["logger"] in {_UVICORN_LOGGER, LIFESPAN_LOGGER_NAME}
     ]
 
@@ -495,7 +495,7 @@ def test_a_record_without_exc_info_and_with_odd_args_passes_the_filter(
             logging.LogRecord(_UVICORN_LOGGER, logging.ERROR, __file__, 0, template, (), None)
         )
 
-    lines = lines_of(json_lines(capsys.readouterr().out), _UVICORN_LOGGER)
+    lines = LogStream(capsys.readouterr().out).of_logger(_UVICORN_LOGGER)
     assert [line["event"] for line in lines] == ["asgi_app.failed", "websocket_upgrade.refused"]
     assert not {"error_type", "status"} & {key for line in lines for key in line}
 
@@ -538,7 +538,7 @@ def test_an_app_without_a_lifespan_logs_one_literal_line(
 
     serve(uvicorn.Config(RawApp(), log_config=None), _no_exercise)
 
-    lines = lines_of(json_lines(capsys.readouterr().out), _UVICORN_LOGGER)
+    lines = LogStream(capsys.readouterr().out).of_logger(_UVICORN_LOGGER)
     assert "app_lifespan.unsupported" in [line["event"] for line in lines]
     assert {line["event"] for line in lines} <= {
         "server_process.started",
@@ -571,7 +571,7 @@ def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
         )
         serve(config, exercise)
 
-    lines = lines_of(json_lines(capsys.readouterr().out), _UVICORN_LOGGER)
+    lines = LogStream(capsys.readouterr().out).of_logger(_UVICORN_LOGGER)
     assert [(line["level"], line["event"]) for line in lines] == [
         ("info", "server_process.started"),
         ("info", "server_process.limit_reached"),
@@ -612,7 +612,7 @@ def test_a_record_of_a_template_the_real_servers_do_not_reach_in_range_is_coded_
     template: str,
     arguments: tuple[str, ...],
     exc_info: str | None,
-    expected: Line,
+    expected: LogLine,
 ) -> None:
     configure("uvicorn-service")
     error = ValueError("frame detail") if exc_info else None
@@ -624,7 +624,7 @@ def test_a_record_of_a_template_the_real_servers_do_not_reach_in_range_is_coded_
         )
     )
 
-    (line,) = lines_of(json_lines(capsys.readouterr().out), _UVICORN_LOGGER)
+    (line,) = LogStream(capsys.readouterr().out).of_logger(_UVICORN_LOGGER)
     assert line["level"] == "warning"
     assert expected.items() <= line.items()
     assert line.keys() <= {*BASE_KEYS, "reason"}

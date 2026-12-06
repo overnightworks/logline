@@ -6,8 +6,8 @@ import structlog
 import uvicorn
 
 from logline import configure
+from logline.testing import LogStream, parse_lines
 from tests.support.apps import build_app
-from tests.support.lines import json_lines, request_lines
 from tests.support.serving import serve
 
 _ALL_LEVELS = ("debug", "info", "warning", "error", "critical")
@@ -43,7 +43,7 @@ def test_log_level_sets_which_lines_appear(
     _emit_every_level_from_a_library()
     structlog.get_logger("tests").debug("structlog debug")
 
-    lines = json_lines(capsys.readouterr().out)
+    lines = parse_lines(capsys.readouterr().out)
     library_levels = tuple(line["level"] for line in lines if line["logger"] == "some_library")
     assert library_levels == appearing
     assert ("structlog debug" in {line["event"] for line in lines}) is (setting == "debug")
@@ -76,9 +76,9 @@ def test_the_request_line_appears_at_the_error_level(
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    lines = json_lines(capsys.readouterr().out)
-    assert [line["status"] for line in request_lines(lines)] == [200]
-    assert {line["level"] for line in lines} == {"info"}
+    logs = LogStream(capsys.readouterr().out)
+    assert [line["status"] for line in logs.request_lines()] == [200]
+    assert {line["level"] for line in logs.all()} == {"info"}
 
 
 @pytest.mark.parametrize(
@@ -113,5 +113,5 @@ def test_a_logger_cap_only_raises_the_floor_of_the_log_level(
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    events = {line["event"] for line in json_lines(capsys.readouterr().out)}
+    events = {line["event"] for line in parse_lines(capsys.readouterr().out)}
     assert ("capped library line" in events) is appears

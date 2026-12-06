@@ -3,6 +3,7 @@
 import logging
 import os
 import sys
+from typing import Protocol
 
 import structlog
 from opentelemetry.environment_variables import OTEL_PROPAGATORS
@@ -65,13 +66,24 @@ class _DropAll(logging.Filter):
 _DROP_ALL = _DropAll()
 
 
-def _root_level() -> int:
-    name = os.environ.get("LOG_LEVEL", _DEFAULT_LEVEL_NAME)
+class TextSink(Protocol):
+    """Minimal writable text stream accepted by `apply_configuration`."""
+
+    def write(self, text: str, /) -> int: ...
+
+    def flush(self) -> None: ...
+
+
+def _resolve_level(level: int | str | None) -> int:
+    if isinstance(level, int):
+        return level
+    name = os.environ.get("LOG_LEVEL", _DEFAULT_LEVEL_NAME) if level is None else level
     try:
         return _LEVELS[name.lower()]
     except KeyError:
         accepted = ", ".join(_LEVELS)
-        raise ValueError(f"LOG_LEVEL is {name!r}; accepted names are {accepted}") from None
+        source = "LOG_LEVEL" if level is None else "level"
+        raise ValueError(f"{source} is {name!r}; accepted names are {accepted}") from None
 
 
 def _set_global_propagator() -> None:
@@ -80,8 +92,10 @@ def _set_global_propagator() -> None:
         set_global_textmap(TraceContextTextMapPropagator())
 
 
-def _json_stdout_handler(processors: list[structlog.typing.Processor]) -> logging.Handler:
-    handler = logging.StreamHandler(sys.stdout)
+def _json_stdout_handler(
+    processors: list[structlog.typing.Processor], stream: TextSink
+) -> logging.Handler:
+    handler = logging.StreamHandler(stream)
     handler.setFormatter(
         ProcessorFormatter(
             foreign_pre_chain=processors,
@@ -103,6 +117,35 @@ def _route_uvicorn_through_root() -> None:
     # websockets' DEBUG frames, which carry content, never reach the filter under a debug root.
     uvicorn_error.setLevel(logging.INFO)
     uvicorn_error.addFilter(UVICORN_ERROR_RECORDS)
+
+
+def apply_configuration(
+    service: str,
+    *,
+    stream: TextSink | None = None,
+    level: int | str | None = None,
+) -> None:
+    """Install logline's configuration writing to `stream` (default `sys.stdout`) at `level`."""
+    root_level = _resolve_level(level)
+    processors = record_shape(service, os.environ.get("SERVICE_VERSION") or None)
+    structlog.configure(
+        processors=[filter_by_level, *processors, ProcessorFormatter.wrap_for_formatter],
+        logger_factory=LoggerFactory(),
+        wrapper_class=BoundLogger,
+        cache_logger_on_first_use=False,
+    )
+    root = logging.getLogger()
+    root.handlers.clear()
+    root.addHandler(_json_stdout_handler(processors, sys.stdout if stream is None else stream))
+    root.setLevel(root_level)
+    logging.getLogger(REQUEST_LOGGER_NAME).setLevel(logging.INFO)
+    for name, cap in _CAPPED_LOGGER_LEVELS.items():
+        logging.getLogger(name).setLevel(max(cap, root_level))
+    _route_uvicorn_through_root()
+    _set_global_propagator()
+    install_trace_carriers()
+    install_asyncio_records()
+    install_process_failure_hooks()
 
 
 def configure(service: str) -> None:
@@ -131,23 +174,4 @@ def configure(service: str) -> None:
     boto3's managed transfers carry the trace; a thread a host or library starts and the other
     executors do not.
     """
-    root_level = _root_level()
-    processors = record_shape(service, os.environ.get("SERVICE_VERSION") or None)
-    structlog.configure(
-        processors=[filter_by_level, *processors, ProcessorFormatter.wrap_for_formatter],
-        logger_factory=LoggerFactory(),
-        wrapper_class=BoundLogger,
-        cache_logger_on_first_use=False,
-    )
-    root = logging.getLogger()
-    root.handlers.clear()
-    root.addHandler(_json_stdout_handler(processors))
-    root.setLevel(root_level)
-    logging.getLogger(REQUEST_LOGGER_NAME).setLevel(logging.INFO)
-    for name, level in _CAPPED_LOGGER_LEVELS.items():
-        logging.getLogger(name).setLevel(max(level, root_level))
-    _route_uvicorn_through_root()
-    _set_global_propagator()
-    install_trace_carriers()
-    install_asyncio_records()
-    install_process_failure_hooks()
+    apply_configuration(service)

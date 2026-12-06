@@ -90,9 +90,10 @@ Module owners in `logline`:
   `record` shapes it like any library's line. `StepTimer` is also the one writer of a step's span: it asks `trace` for
   a child span when its block is entered, keeps that context for its line and drops a caller's `span_id` and
   `parent_span_id`.
-- `testing` owns `configured`, the host tests' way to run `configure` and restore the logging state it
-  changed, the four `process_failures` hooks, the `asyncio_records` state and OpenTelemetry's global propagator
-  included; it is the one module that reads `configuration`'s list of touched loggers.
+- `testing` owns `configured`, `captured`, `LogStream`, `parse_lines` and `LogLine`: the host tests' way to
+  run `configure`, capture and query JSON lines without a test-framework dependency, and restore the logging
+  state it changed, the four `process_failures` hooks, the `asyncio_records` state and OpenTelemetry's global
+  propagator included; it is the one module that reads `configuration`'s list of touched loggers.
 - `trace` owns the trace of a request, of a WebSocket session and of a unit within it: it starts or continues it in
   OpenTelemetry's context from header pairs (ASGI byte pairs or text pairs, one extraction through the global
   propagator), reads `trace_id` from it
@@ -102,7 +103,7 @@ Module owners in `logline`:
 
 `outgoing_trace` uses `trace`; `record` uses `standard` and `trace`; `step` uses `standard` and `trace`; `trace` uses `standard`; `request` uses `step`, `trace`, `lifespan`, `websocket` and `asgi`; `uvicorn_records` uses `record` and `websocket`; `asyncio_records` uses `record`; `configuration` uses `record`, `uvicorn_records`, `asyncio_records`,
 `outgoing_trace` and `process_failures` and names the request logger; `testing` uses `configuration`,
-`asyncio_records` and `outgoing_trace`.
+`asyncio_records`, `outgoing_trace` and `request`.
 `request` imports no web framework; an import contract keeps `logline` free of frameworks and servers, and of
 HTTP clients except in `outgoing_trace`.
 

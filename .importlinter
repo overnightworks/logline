@@ -60,3 +60,13 @@ source_modules =
     logline.*
 forbidden_modules =
     logline.check
+
+[importlinter:contract:logline-testing-imports-no-test-framework]
+name = logline.testing imports no test framework
+type = forbidden
+source_modules =
+    logline.testing
+forbidden_modules =
+    pytest
+    _pytest
+    unittest

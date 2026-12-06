@@ -25,10 +25,10 @@ from opentelemetry.propagate import set_global_textmap
 from websockets.exceptions import ConnectionClosedError
 
 from logline import RequestLineMiddleware, configure, outgoing_headers, unit_trace
+from logline.testing import LogStream, parse_lines
 from logline.trace import current_trace_id, request_trace
 from tests.support.apps import WEBSOCKET_TRACE_PATH, build_app
 from tests.support.incoming_trace import INCOMING_TRACE_ID, INCOMING_TRACEPARENT
-from tests.support.lines import json_lines, lines_of, session_lines
 from tests.support.outgoing_clients import (
     A_CALLERS_TRACE_ID,
     A_CALLERS_TRACEPARENT,
@@ -208,7 +208,7 @@ def test_a_second_configure_adds_no_carrier_keeps_a_hosts_wrapper_and_writes_no_
     before = {method: getattr(client_class, method) for method in methods}
 
     configure("outgoing-service")
-    levels_written = {line["level"] for line in json_lines(capsys.readouterr().out)}
+    levels_written = {line["level"] for line in parse_lines(capsys.readouterr().out)}
 
     assert {method: getattr(client_class, method) for method in methods} == before
     assert levels_written <= {"debug", "info"}
@@ -310,9 +310,9 @@ def test_a_websockets_client_opened_inside_a_step_reaches_a_real_app_in_the_step
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    lines = json_lines(capsys.readouterr().out)
-    (step,) = lines_of(lines, STEP_LOGGER)
-    (session,) = session_lines(lines)
+    logs = LogStream(capsys.readouterr().out)
+    (step,) = logs.of_logger(STEP_LOGGER)
+    (session,) = logs.session_lines()
     assert (session["trace_id"], session["parent_span_id"]) == (INCOMING_TRACE_ID, step["span_id"])
 
 
