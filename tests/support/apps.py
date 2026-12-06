@@ -5,7 +5,7 @@ from pathlib import Path
 
 import structlog
 from fastapi import BackgroundTasks, FastAPI, Request, WebSocket
-from opentelemetry import baggage, context, propagate
+from opentelemetry import baggage, context, propagate, trace
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
@@ -48,6 +48,8 @@ WEBSOCKET_CLIENT_CLOSES_PATH = "/ws-waiting"
 WEBSOCKET_RAISES_PATH = "/ws-boom"
 WEBSOCKET_CANCELLED_PATH = "/ws-cancelled"
 WEBSOCKET_TRACE_PATH = "/ws-trace"
+WEBSOCKET_LEAKS_CONTEXT_PATH = "/ws-leaks-context"
+LEAKED_TRACE_ID = "ab" * 16
 BAGGAGE_PATH = "/baggage"
 HANDLER_BAGGAGE_KEY = "handler-key"
 SESSION_LOGGER = "tests.session"
@@ -390,6 +392,20 @@ def _add_websocket_route(app: FastAPI) -> None:
         await websocket.send_json(
             {"traceparent": current_traceparent(), "headers": outgoing_headers()}
         )
+        await websocket.close()
+
+    @app.websocket(WEBSOCKET_LEAKS_CONTEXT_PATH)
+    async def leaking_socket(websocket: WebSocket) -> None:
+        leaked_span = trace.NonRecordingSpan(
+            trace.SpanContext(
+                trace_id=int(LEAKED_TRACE_ID, 16),
+                span_id=1,
+                is_remote=False,
+                trace_flags=trace.TraceFlags(trace.TraceFlags.SAMPLED),
+            )
+        )
+        context.attach(trace.set_span_in_context(leaked_span))
+        await websocket.accept()
         await websocket.close()
 
     @app.websocket(WEBSOCKET_CLIENT_CLOSES_PATH)
