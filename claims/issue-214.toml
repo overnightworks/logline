@@ -1,7 +1,0 @@
-claim_id = "4f7272d59ce74c04a1eb0034ed5fd465"
-agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
-role = "builder"
-base = "851390747bf57e58376e203965b71bf38e6c8df0"
-branch = "claude/issue-214-hooks-match-own-setup"
-scope = ["tests/test_process_failures.py"]
-opened_commit = "9709c534c32ec5d41367488c141f15afebd5a7aa"
