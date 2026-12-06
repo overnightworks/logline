@@ -5,6 +5,7 @@ import runpy
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -48,19 +49,30 @@ def _scenario(root: Path) -> Path:
     return root
 
 
+type _Rules = dict[str, Any]
+
+
+def _no_edit(_root: Path) -> None:
+    return None
+
+
 def _edit_readme(root: Path, old: str, new: str) -> None:
     readme = root / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
 
 
-def _edit_standard(root: Path, edit: Callable[[dict], object]) -> None:
+def _readme_edit(old: str, new: str) -> Callable[[Path], None]:
+    return lambda root: _edit_readme(root, old, new)
+
+
+def _edit_standard(root: Path, edit: Callable[[_Rules], object]) -> None:
     path = root / "src/logline/standard.json"
     rules = json.loads(path.read_text(encoding="utf-8"))
     edit(rules)
     path.write_text(json.dumps(rules), encoding="utf-8")
 
 
-def _standard_edit(edit: Callable[[dict], object]) -> Callable[[Path], None]:
+def _standard_edit(edit: Callable[[_Rules], object]) -> Callable[[Path], None]:
     return lambda root: _edit_standard(root, edit)
 
 
@@ -90,9 +102,9 @@ def test_writing_a_current_readme_changes_nothing(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("arrange", "arguments", "exit_code", "message"),
     [
-        pytest.param(lambda root: None, ["--check"], 0, "", id="a_current_readme_is_green"),
+        pytest.param(_no_edit, ["--check"], 0, "", id="a_current_readme_is_green"),
         pytest.param(
-            lambda root: _edit_readme(root, "the instant", "an instant"),
+            _readme_edit("the instant", "an instant"),
             ["--check"],
             1,
             "run scripts/generate_readme_tables.py",
@@ -106,14 +118,14 @@ def test_writing_a_current_readme_changes_nothing(tmp_path: Path) -> None:
             id="a_standard_edit_is_red",
         ),
         pytest.param(
-            lambda root: _edit_readme(root, ": record -->", " -->"),
+            _readme_edit(": record -->", " -->"),
             [],
             1,
             "`record`",
             id="a_missing_start_marker_is_red_when_writing",
         ),
         pytest.param(
-            lambda root: _edit_readme(root, "<!-- end generated: shared_fields -->", ""),
+            _readme_edit("<!-- end generated: shared_fields -->", ""),
             ["--check"],
             1,
             "`shared_fields`",

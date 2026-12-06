@@ -3,10 +3,10 @@
 import logging
 import os
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 
 import structlog
 from opentelemetry.environment_variables import OTEL_PROPAGATORS
@@ -22,10 +22,16 @@ from logline.record import record_shape
 from logline.request import REQUEST_LOGGER_NAME
 from logline.uvicorn_records import UVICORN_ERROR_RECORDS
 
-if TYPE_CHECKING:
-    from logging import _FilterType
-
 __all__: list[str] = []
+
+
+class _SupportsFilter(Protocol):
+    def filter(self, record: logging.LogRecord, /) -> bool | logging.LogRecord: ...
+
+
+type _LogFilter = (
+    logging.Filter | Callable[[logging.LogRecord], bool | logging.LogRecord] | _SupportsFilter
+)
 
 _LEVELS = {
     "debug": logging.DEBUG,
@@ -67,7 +73,7 @@ class LoggerState:
 
     logger: logging.Logger
     handlers: list[logging.Handler]
-    filters: list[_FilterType]
+    filters: Sequence[_LogFilter]
     level: int
     propagate: bool
 
@@ -196,7 +202,7 @@ def apply_configuration(
 
 
 @contextmanager
-def restoring_configuration() -> Iterator[None]:
+def restoring_configuration() -> Generator[None]:
     """Give back, on exit and whether the block raises, every global `apply_configuration` changes.
 
     Restored are the handlers, filters, level and propagation of every logger it touches,

@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import httpx
@@ -24,7 +24,7 @@ async def _generator_of_a_step() -> AsyncGenerator[int]:
 
 
 @asynccontextmanager
-async def _step_as_a_context_manager() -> AsyncIterator[None]:
+async def _step_as_a_context_manager() -> AsyncGenerator[None]:
     async with _step():
         yield
 

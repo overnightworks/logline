@@ -338,19 +338,20 @@ def test_an_app_that_sent_no_response_logs_500(captured_logs: CapturedLogs) -> N
 
 
 @pytest.mark.parametrize(
-    "report",
+    ("setter", "value"),
     [
-        pytest.param(lambda scope: set_sub(scope, SUB), id="sub"),
-        pytest.param(lambda scope: set_client_ip(scope, HOST_CLIENT_IP), id="client ip"),
-        pytest.param(lambda scope: set_route(scope, HOST_ROUTE), id="route"),
+        pytest.param(set_sub, SUB, id="sub"),
+        pytest.param(set_client_ip, HOST_CLIENT_IP, id="client ip"),
+        pytest.param(set_route, HOST_ROUTE, id="route"),
     ],
 )
 def test_a_host_report_outside_the_middleware_changes_nothing(
-    report: Callable[[dict[str, Any]], None],
+    setter: Callable[[MutableMapping[str, Any], str], None],
+    value: str,
 ) -> None:
     scope: dict[str, Any] = {"type": "http"}
 
-    report(scope)
+    setter(scope, value)
 
     assert scope == {"type": "http"}
 

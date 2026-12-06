@@ -153,7 +153,10 @@ def test_leaving_the_block_restores_every_piece_of_state_the_host_had(
     class HostLogger(logging.Logger):
         pass
 
-    host_hooks = (lambda *_: None,) * 4
+    def host_hook(*_: object) -> None:
+        return None
+
+    host_hooks = (host_hook,) * 4
     host_propagator = CompositePropagator([])
     logging.setLoggerClass(HostLogger)
     set_global_textmap(host_propagator)

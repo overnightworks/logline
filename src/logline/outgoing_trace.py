@@ -45,7 +45,7 @@ __all__: list[str] = []
 @dataclass
 class _Carrying:
     enabled: bool = False
-    installed: set[str] = field(default_factory=set)
+    installed: set[str] = field(default_factory=set[str])
 
 
 _carrying = _Carrying()

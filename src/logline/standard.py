@@ -10,9 +10,9 @@ _RULES = json.loads(files("logline").joinpath("standard.json").read_text(encodin
 
 BASE_KEYS: frozenset[str] = frozenset(_RULES["base_keys"])
 # The span a closing line is, then the span that started it, in the order `closing_line_keys` lists.
-SPAN_ID_KEY: str
-PARENT_SPAN_ID_KEY: str
-SPAN_ID_KEY, PARENT_SPAN_ID_KEY = _RULES["closing_line_keys"]
+_span_id_key, _parent_span_id_key = _RULES["closing_line_keys"]
+SPAN_ID_KEY: str = _span_id_key
+PARENT_SPAN_ID_KEY: str = _parent_span_id_key
 CLOSING_LINE_KEYS: frozenset[str] = frozenset({SPAN_ID_KEY, PARENT_SPAN_ID_KEY})
 CLOSING_EVENT_SUFFIX: str = _RULES["closing_event_suffix"]
 EVENT_NAME_PATTERN: re.Pattern[str] = re.compile(_RULES["event_name_pattern"])
