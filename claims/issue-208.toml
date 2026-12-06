@@ -3,5 +3,5 @@ agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
 role = "builder"
 base = "661befcbc87413f22740eca19b8b124c46a84213"
 branch = "claude/issue-208-capped-library-tests-without-server"
-scope = ["tests/test_configuration_uvicorn.py"]
+scope = ["tests/test_configuration_uvicorn.py", "tests/test_request_line_threaded.py"]
 opened_commit = "6a2e38999009a9a98991ab9b5da56fc4c917c379"
