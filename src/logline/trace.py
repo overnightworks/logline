@@ -111,7 +111,7 @@ def request_trace(raw_headers: HeaderPairs) -> AbstractContextManager[context.Co
     the ASGI scope's byte pairs; names are read case-insensitively and only the fields of
     OpenTelemetry's global propagator are used (`traceparent` and `tracestate` under `configure`'s
     default). The block gets a fresh span id either way, and its parent is the incoming span, if
-    any. The block's context is what the block yields, for `span_fields`.
+    any. The block's context is what the block yields, for `closing_line`.
 
     An exception that leaves the block leaves the trace attached: the server writes its error line
     after the block, in the same task, and that line belongs to this trace.
