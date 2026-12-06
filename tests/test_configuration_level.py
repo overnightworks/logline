@@ -6,6 +6,7 @@ import structlog
 import uvicorn
 
 from logline import configure
+from logline.testing import captured
 from tests.support.apps import build_app
 from tests.support.loggers import CAPPED_LOGGER_NAMES, CapturedLogs, cap_of
 from tests.support.serving import serve
@@ -83,12 +84,26 @@ def test_the_request_line_appears_at_the_error_level(
 
 _LEVELS = [logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR, logging.CRITICAL]
 
+# The child loggers each capped library writes through, which inherit the cap of their parent.
+_CHILD_OF_CAPPED = {
+    "mcp": "mcp.client.streamable_http",
+    "botocore": "botocore.credentials",
+    "piper": "piper.voice",
+}
+_EMITTING_LOGGERS = [
+    *((name, name) for name in CAPPED_LOGGER_NAMES),
+    *((name, child) for name, child in _CHILD_OF_CAPPED.items()),
+]
+
 
 def _steps_from(cap: int, steps: int) -> int:
     return _LEVELS[_LEVELS.index(cap) + steps]
 
 
-@pytest.mark.parametrize("logger", CAPPED_LOGGER_NAMES)
+@pytest.mark.parametrize(
+    ("capped", "emitting"),
+    [pytest.param(*pair, id=f"{pair[1]} under the cap of {pair[0]}") for pair in _EMITTING_LOGGERS],
+)
 @pytest.mark.parametrize(
     ("setting_steps", "emitted_steps", "appears"),
     [
@@ -99,25 +114,34 @@ def _steps_from(cap: int, steps: int) -> int:
     ],
 )
 def test_a_logger_cap_only_raises_the_floor_of_the_log_level(
-    monkeypatch: pytest.MonkeyPatch,
-    captured_logs: CapturedLogs,
-    logger: str,
+    capped: str,
+    emitting: str,
     setting_steps: int | None,
     emitted_steps: int,
     appears: bool,
 ) -> None:
-    cap = cap_of(logger)
+    cap = cap_of(capped)
     setting = logging.DEBUG if setting_steps is None else _steps_from(cap, setting_steps)
-    emitted = _steps_from(cap, emitted_steps)
-    monkeypatch.setenv("LOG_LEVEL", logging.getLevelName(setting).lower())
+
+    with captured("levels", level=setting) as stream:
+        logging.getLogger(emitting).log(_steps_from(cap, emitted_steps), "capped library line")
+
+    assert ("capped library line" in {line["event"] for line in stream.all()}) is appears
+
+
+def test_a_capped_logger_line_stays_off_the_request_path(
+    monkeypatch: pytest.MonkeyPatch, captured_logs: CapturedLogs
+) -> None:
+    monkeypatch.setenv("LOG_LEVEL", "info")
     configure("levels")
 
     async def exercise(base_url: str) -> None:
         async with httpx.AsyncClient(base_url=base_url) as client:
             await client.get("/items/1")
-        logging.getLogger(logger).log(emitted, "capped library line")
+        logging.getLogger("httpx").log(logging.INFO, "capped library line")
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    events = {line["event"] for line in captured_logs().all()}
-    assert ("capped library line" in events) is appears
+    logs = captured_logs()
+    assert [line["status"] for line in logs.request_lines()] == [200]
+    assert "capped library line" not in {line["event"] for line in logs.all()}
