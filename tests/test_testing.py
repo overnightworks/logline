@@ -148,7 +148,7 @@ def test_leaving_the_block_restores_the_global_propagator_the_host_had(block_rai
 
 @pytest.mark.parametrize("block_raises", [False, True], ids=["returns", "raises"])
 def test_leaving_the_block_restores_every_piece_of_state_the_host_had(
-    block_raises: bool, caplog: pytest.LogCaptureFixture
+    block_raises: bool, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class HostLogger(logging.Logger):
         pass
@@ -157,7 +157,10 @@ def test_leaving_the_block_restores_every_piece_of_state_the_host_had(
     host_propagator = CompositePropagator([])
     logging.setLoggerClass(HostLogger)
     set_global_textmap(host_propagator)
-    sys.excepthook, threading.excepthook, warnings.showwarning, sys.unraisablehook = host_hooks
+    monkeypatch.setattr(sys, "excepthook", host_hooks[0])
+    monkeypatch.setattr(threading, "excepthook", host_hooks[1])
+    monkeypatch.setattr(warnings, "showwarning", host_hooks[2])
+    monkeypatch.setattr(sys, "unraisablehook", host_hooks[3])
     _leave_logging_in_a_host_state()
     logging.getLogger("asyncio").addFilter(lambda record: True)
     before = _seen()
@@ -169,9 +172,8 @@ def test_leaving_the_block_restores_every_piece_of_state_the_host_had(
     assert _seen() == before
     assert logging.getLoggerClass() is HostLogger
     assert get_global_textmap() is host_propagator
-    assert (sys.excepthook, threading.excepthook, warnings.showwarning, sys.unraisablehook) == (
-        host_hooks
-    )
+    hooks_after = (sys.excepthook, threading.excepthook, warnings.showwarning, sys.unraisablehook)
+    assert hooks_after == host_hooks
     with ThreadPoolExecutor(max_workers=1) as pool, inside_a_request():
         assert pool.submit(current_trace_id).result() is None
     with caplog.at_level(logging.ERROR, logger="asyncio"):
