@@ -15,7 +15,7 @@ from tests.support.incoming_trace import (
     INCOMING_TRACEPARENT,
     TRACEPARENT_PATTERN,
 )
-from tests.support.loggers import CapturedLogs
+from tests.support.loggers import CapturedLogs, session_lines
 from tests.support.outgoing_clients import A_CALLERS_TRACE_ID
 from tests.support.serving import WEBSOCKET_IMPLEMENTATIONS, get, serve, serve_requests_answered
 from tests.support.span_routes import CALLEE_PATH, TURNS_PATH
@@ -237,7 +237,7 @@ def test_a_step_in_a_turn_without_a_valid_traceparent_names_the_turns_fresh_span
     (step,) = lines.of_logger(STEP_LOGGER)
     assert step["trace_id"] == str(answers[0]["traceparent"]).split("-")[1]
     assert _HEX_SPAN_ID.fullmatch(str(step["parent_span_id"]))
-    (session,) = lines.session_lines()
+    (session,) = session_lines(lines)
     assert step["parent_span_id"] != session["span_id"]
 
 
@@ -292,6 +292,6 @@ def test_a_session_line_names_its_span_and_the_upgrades_span_as_parent_or_null(
 ) -> None:
     _, lines = _play(captured_logs, implementation, [_turn("step", None)])
 
-    (session,) = lines.session_lines()
+    (session,) = session_lines(lines)
     assert _HEX_SPAN_ID.fullmatch(str(session["span_id"]))
     assert session["parent_span_id"] is None

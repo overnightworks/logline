@@ -22,7 +22,7 @@ from tests.support.incoming_trace import (
     INCOMING_TRACEPARENT,
     TRACEPARENT_PATTERN,
 )
-from tests.support.loggers import CapturedLogs
+from tests.support.loggers import CapturedLogs, session_lines
 from tests.support.propagators import SPAN_HEADER, SingleHeaderPropagator
 from tests.support.serving import WEBSOCKET_IMPLEMENTATIONS, serve
 
@@ -261,7 +261,7 @@ def _sessions_upgraded_with(
                 await websocket.wait_closed()
 
     serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
-    lines = captured_logs().session_lines()
+    lines = session_lines(captured_logs())
     return list(zip(frames, lines, strict=True))
 
 
@@ -338,7 +338,7 @@ def _play_turns(
 
     serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
     logs = captured_logs()
-    (session_line,) = logs.session_lines()
+    (session_line,) = session_lines(logs)
     return frames, logs.of_logger(logger_name), session_line
 
 
