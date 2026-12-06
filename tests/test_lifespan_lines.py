@@ -157,12 +157,12 @@ def test_an_exception_before_startup_was_received_writes_no_lifespan_line(
         pytest.param(
             LIFESPAN_LOGGER_NAME,
             lambda: _serve_lifespan(build_app(), "on"),
-            id="the completed lifespan lines",
+            id=LIFESPAN_LOGGER_NAME,
         ),
         pytest.param(
             _UVICORN_LOGGER,
             lambda: send_a_malformed_websocket_upgrade("websockets-sansio"),
-            id="the websocket refusal line",
+            id=_UVICORN_LOGGER,
         ),
     ],
 )
