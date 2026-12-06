@@ -1,0 +1,7 @@
+claim_id = "e91240e073c24b85b6e15bc58a096678"
+agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
+role = "builder"
+base = "0267cfc66778583a3cea515c3719648f0c413514"
+branch = "claude/issue-193-dispatch-both-rewritten-branches-of-asyn"
+scope = ["src/logline/asyncio_records.py", "tests/test_configuration_asyncio_records.py"]
+opened_commit = "26ab6822305a5c803e276714bec4487ba3f605a3"
