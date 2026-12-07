@@ -39,6 +39,8 @@ from tests.support.loggers import CapturedLogs
 from tests.support.serving import Call, get, serve_requests
 from tests.support.standard import assert_carried_only_under_person_fields
 
+pytestmark = pytest.mark.integration
+
 # Twelve digits: the timestamps, process ids and trace ids in the output cannot hold them by chance.
 _UNGUESSABLE_ID = "918273645012"
 _LOGGERS_OF_THE_REQUEST = {REQUEST_LOGGER_NAME, BACKGROUND_LOGGER}

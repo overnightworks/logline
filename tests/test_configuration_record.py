@@ -16,6 +16,8 @@ from tests.support.loggers import CapturedLogs
 from tests.support.serving import serve
 from tests.support.standard import denied_field_names, denied_field_suffixes, event_name_pattern
 
+pytestmark = pytest.mark.integration
+
 _LOCAL_SECRET = "local-secret-value"
 _MESSAGE = "visible message"
 _CAUSE_MESSAGE = "inner cause message"

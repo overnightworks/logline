@@ -19,6 +19,8 @@ from tests.support.apps import build_app
 from tests.support.loggers import CapturedLogs
 from tests.support.serving import send_a_malformed_websocket_upgrade, serve
 
+pytestmark = pytest.mark.integration
+
 _FAILURE_MESSAGE = "lifespan failure message"
 _UVICORN_LOGGER = "uvicorn.error"
 

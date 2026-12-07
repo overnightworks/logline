@@ -17,6 +17,8 @@ from tests.support.step_routes import (
     STEP_REFUSAL_REASON,
 )
 
+pytestmark = pytest.mark.integration
+
 _INFO, _WARNING, _ERROR = "info", "warning", "error"
 
 

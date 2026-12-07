@@ -26,6 +26,8 @@ from tests.support.loggers import CapturedLogs, session_lines
 from tests.support.propagators import SPAN_HEADER, SingleHeaderPropagator
 from tests.support.serving import WEBSOCKET_IMPLEMENTATIONS, serve
 
+pytestmark = pytest.mark.integration
+
 _INCOMING_TRACESTATE = "vendor=opaque,other=value"
 
 
