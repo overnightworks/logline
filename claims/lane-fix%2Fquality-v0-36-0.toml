@@ -1,8 +1,0 @@
-claim_id = "ae85b2d34a6d4a17ada7c47c416f4eae"
-agent = "Claude 6b99a70e-a47b-4843-b8a8-f8d5a9850843"
-role = "builder"
-base = "1f30e98a4598d2154dae340b78185cf81ebd057f"
-branch = "fix/quality-v0-36-0"
-scope = [".github/workflows", "tests/test_logline_public_modules.py"]
-opened_commit = "cf2fcb81e13f6099f47268c94a5a621934b54a48"
-whole_reason = "The gate a pull request runs is the quality release it pins, so the pin and the one test-module row v0.36.0 newly reports land together."
