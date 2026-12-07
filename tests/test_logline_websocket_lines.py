@@ -34,6 +34,8 @@ from tests.support.loggers import CapturedLogs, session_lines
 from tests.support.serving import serve
 from tests.support.standard import assert_carried_only_under_person_fields
 
+pytestmark = pytest.mark.integration
+
 _CLIENT_CLOSE_CODE = 4001
 _UVICORN_LOGGER = "uvicorn.error"
 

@@ -12,7 +12,6 @@ from logline import (
     RequestLineMiddleware,
     configure,
     set_client_ip,
-    set_route,
     set_sub,
 )
 from logline.request import REQUEST_LOGGER_NAME
@@ -38,6 +37,8 @@ from tests.support.apps import (
 from tests.support.loggers import CapturedLogs
 from tests.support.serving import Call, get, serve_requests
 from tests.support.standard import assert_carried_only_under_person_fields
+
+pytestmark = pytest.mark.integration
 
 # Twelve digits: the timestamps, process ids and trace ids in the output cannot hold them by chance.
 _UNGUESSABLE_ID = "918273645012"
@@ -335,25 +336,6 @@ def test_an_app_that_sent_no_response_logs_500(captured_logs: CapturedLogs) -> N
 
     (line,) = captured_logs().request_lines()
     assert (line["status"], line["ip"]) == (500, HOST_CLIENT_IP)
-
-
-@pytest.mark.parametrize(
-    ("setter", "value"),
-    [
-        pytest.param(set_sub, SUB, id="sub"),
-        pytest.param(set_client_ip, HOST_CLIENT_IP, id="client ip"),
-        pytest.param(set_route, HOST_ROUTE, id="route"),
-    ],
-)
-def test_a_host_report_outside_the_middleware_changes_nothing(
-    setter: Callable[[MutableMapping[str, Any], str], None],
-    value: str,
-) -> None:
-    scope: dict[str, Any] = {"type": "http"}
-
-    setter(scope, value)
-
-    assert scope == {"type": "http"}
 
 
 def test_a_scope_of_another_type_reaches_the_app_without_a_line(

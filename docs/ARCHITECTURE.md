@@ -107,7 +107,9 @@ Module owners in `logline`:
 `outgoing_trace` uses `trace`; `record` uses `standard` and `trace`; `step` uses `standard` and `trace`; `trace` uses `standard`; `lifespan` uses `asgi`; `websocket` uses `asgi` and `step`; `request` uses `step`, `trace`, `lifespan`, `websocket` and `asgi`; `uvicorn_records` uses `record` and `websocket`; `asyncio_records` uses `record`; `configuration` uses `record`, `uvicorn_records`, `asyncio_records`,
 `outgoing_trace` and `process_failures` and names the request logger; `testing` uses `configuration` and `request`.
 `request` imports no web framework; an import contract keeps `logline` free of frameworks and servers, and of
-HTTP clients except in `outgoing_trace`.
+HTTP clients except in `outgoing_trace`. A second one, `core-imports-no-adapter`, names the core: every module except
+`outgoing_trace`, the one adapter, and `configuration`, `testing` and the package itself, which compose the core with
+it. The core imports neither the adapter nor a library that opens a connection, serves or starts a process.
 
 ## 3. Runtime View
 
@@ -176,8 +178,10 @@ message is logged as written: the log shows what happened, and a secret in a mes
 
 **Proof strategy.** Runtime behaviour is proven through a real FastAPI app driven through the middleware
 under a real `uvicorn.Server`, and `RequestLine` through a real `http.server.ThreadingHTTPServer` in a thread,
-reading stdout; only the clock and randomness may be faked. Pure logic, such as
-`check`, is proven by unit tests over source strings. Branch coverage is 100 %, measured over all tests. The
+reading stdout; only the clock and randomness may be faked. These are the integration tests: each module carries the
+`integration` mark and is named after the adapter or composition module it drives (`outgoing_trace`, `configuration`,
+`testing` or the package `logline`), or after the script it runs. Pure logic is proven by unit tests named after its
+core module, which import no adapter, such as `check`'s over source strings. Branch coverage is 100 %, measured over all tests. The
 lowest direct dependency floors run the same tests.
 
 ## 6. Constraints and reasons

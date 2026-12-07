@@ -15,6 +15,8 @@ from tests.support.loggers import CapturedLogs
 from tests.support.outgoing_clients import inside_a_request
 from tests.support.standard import outside_the_traceback
 
+pytestmark = pytest.mark.integration
+
 _REPOSITORY = Path(__file__).parents[1]
 
 

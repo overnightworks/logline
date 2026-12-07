@@ -29,6 +29,8 @@ from tests.support.incoming_trace import INCOMING_TRACE_ID
 from tests.support.loggers import CapturedLogs, logger_settings
 from tests.support.outgoing_clients import CLIENTS, TRACEPARENT, EchoServer, inside_a_request
 
+pytestmark = pytest.mark.integration
+
 
 @dataclass(frozen=True)
 class _Seen:

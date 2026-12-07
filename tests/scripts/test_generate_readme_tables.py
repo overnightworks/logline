@@ -11,6 +11,8 @@ import pytest
 
 from scripts import generate_readme_tables
 
+pytestmark = pytest.mark.integration
+
 _STANDARD = {
     "base_keys": {"ts": {"type": "string", "use": "the instant"}},
     "closing_line_keys": ["span_id"],

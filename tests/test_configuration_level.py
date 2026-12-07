@@ -11,6 +11,8 @@ from tests.support.apps import build_app
 from tests.support.loggers import CAPPED_LOGGER_NAMES, CapturedLogs, cap_of
 from tests.support.serving import serve
 
+pytestmark = pytest.mark.integration
+
 _ALL_LEVELS = ("debug", "info", "warning", "error", "critical")
 
 

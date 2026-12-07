@@ -1,4 +1,3 @@
-import asyncio
 import contextlib
 import json
 from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -11,13 +10,14 @@ from fastapi import FastAPI
 from starlette.types import Receive, Scope, Send
 
 from logline import RequestLineMiddleware, configure
-from logline.asgi import Message
 from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
 from logline.testing import LogStream
 from tests.support.apps import build_app
 from tests.support.loggers import CapturedLogs
 from tests.support.serving import send_a_malformed_websocket_upgrade, serve
+
+pytestmark = pytest.mark.integration
 
 _FAILURE_MESSAGE = "lifespan failure message"
 _UVICORN_LOGGER = "uvicorn.error"
@@ -201,26 +201,3 @@ def test_an_app_without_the_middleware_writes_no_lifespan_line(
 
     lines = captured_logs().all()
     assert not [line for line in lines if str(line["event"]).startswith("app_")]
-
-
-async def _sends_an_unknown_lifespan_message(scope: Scope, receive: Receive, send: Send) -> None:
-    await receive()
-    await send({"type": "lifespan.startup.unknown"})
-
-
-def test_a_lifespan_message_of_another_type_reaches_the_server_untouched() -> None:
-    sent: list[Message] = []
-
-    async def receive() -> Message:
-        return {"type": "lifespan.startup"}
-
-    async def send(message: Message) -> None:
-        sent.append(message)
-
-    asyncio.run(
-        _behind_the_middleware(_sends_an_unknown_lifespan_message)(
-            {"type": "lifespan"}, receive, send
-        )
-    )
-
-    assert sent == [{"type": "lifespan.startup.unknown"}]
