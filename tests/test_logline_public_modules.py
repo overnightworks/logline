@@ -7,6 +7,8 @@ import pytest
 
 import logline
 
+pytestmark = pytest.mark.integration
+
 _ROOT = Path(__file__).resolve().parent.parent
 _PUBLIC_MODULES_SENTENCE = re.compile(r"The public modules are ([^;]+);")
 
