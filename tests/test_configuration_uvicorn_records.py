@@ -38,6 +38,8 @@ from tests.support.serving import (
     serve,
 )
 
+pytestmark = pytest.mark.integration
+
 _UVICORN_LOGGER = "uvicorn.error"
 _LOCAL_HOST = "127.0.0.1"
 # TEST-NET-1 (RFC 5737): no local interface owns it, so binding fails without any network.

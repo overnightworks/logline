@@ -14,6 +14,8 @@ from tests.support.apps import WEBSOCKET_GREETING, build_app
 from tests.support.loggers import CapturedLogs
 from tests.support.serving import serve
 
+pytestmark = pytest.mark.integration
+
 _WEBSOCKET_QUERY_SECRET = "websocket-query-secret"
 _WEBSOCKET_COOKIE_SECRET = "websocket-cookie-secret"
 

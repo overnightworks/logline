@@ -70,6 +70,7 @@ select = ["E", "F", "W", "I", "B", "UP"]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib --durations=0 --durations-min=1"
 pythonpath = ["."]
+markers = ["integration: reaches an adapter that core-imports-no-adapter in .importlinter forbids"]
 
 [tool.coverage.run]
 branch = true

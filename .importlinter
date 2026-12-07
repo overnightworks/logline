@@ -23,6 +23,7 @@ forbidden_modules =
     urllib3
     requests
     botocore
+    boto3
     aiohttp
 ignore_imports =
     logline.outgoing_trace -> httpx
@@ -81,3 +82,37 @@ forbidden_modules =
     pytest
     _pytest
     unittest
+
+[importlinter:contract:core-imports-no-adapter]
+name = the core imports no adapter: no outgoing-trace module and no library that opens a connection, serves or starts a process
+type = forbidden
+as_packages = False
+source_modules =
+    logline.asgi
+    logline.asyncio_records
+    logline.check
+    logline.lifespan
+    logline.process_failures
+    logline.record
+    logline.request
+    logline.standard
+    logline.step
+    logline.trace
+    logline.uvicorn_records
+    logline.websocket
+forbidden_modules =
+    logline.outgoing_trace
+    httpx
+    httpx2
+    httpcore
+    httpcore2
+    websockets
+    urllib3
+    requests
+    botocore
+    boto3
+    aiohttp
+    uvicorn
+    socket
+    subprocess
+    http

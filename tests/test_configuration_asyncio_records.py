@@ -23,6 +23,8 @@ from tests.support.outgoing_clients import A_CALLERS_TRACEPARENT, inside_a_reque
 from tests.support.serving import serve
 from tests.support.standard import outside_the_traceback
 
+pytestmark = pytest.mark.integration
+
 _ASYNCIO_LOGGER = "asyncio"
 _ARGUMENT_TEXT = "callback-argument-text"
 _FAILURE_KEYS = BASE_KEYS | {"error_type", "exception"}

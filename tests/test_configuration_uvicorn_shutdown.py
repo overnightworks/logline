@@ -10,6 +10,8 @@ from tests.support.loggers import CapturedLogs
 from tests.support.raw_app import HELD_PATH, HELD_SOCKET_PATH, RawApp
 from tests.support.serving import HTTP_IMPLEMENTATIONS, WrittenEvents, serve_with_server
 
+pytestmark = pytest.mark.integration
+
 _UVICORN_LOGGER = "uvicorn.error"
 _WAITING = "server_shutdown.waiting"
 

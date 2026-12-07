@@ -48,6 +48,8 @@ from tests.support.propagators import PropagatorFailure, RaisingPropagator
 from tests.support.serving import serve
 from tests.support.step_routes import STEP_LOGGER
 
+pytestmark = pytest.mark.integration
+
 # What a client raises when the propagator fails: its own error, or the way it wraps one.
 _PROPAGATOR_FAILURES = (PropagatorFailure, ConnectionClosedError, BOTOCORE_HTTP_CLIENT_ERROR)
 _HIDDEN_CLIENTS_HOST = Path(__file__).parent / "support" / "hidden_clients_host.py"
