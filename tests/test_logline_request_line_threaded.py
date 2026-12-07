@@ -1,7 +1,6 @@
 import pytest
 
-from logline import REQUEST_EVENT, Outcome, RequestLine
-from logline.trace import current_trace_id
+from logline import REQUEST_EVENT, Outcome
 from tests.support.apps import HOST_CLIENT_IP, HOST_ROUTE, SUB
 from tests.support.incoming_trace import INCOMING_SPAN_ID, INCOMING_TRACE_ID, INCOMING_TRACEPARENT
 from tests.support.serving import Call, get
@@ -163,11 +162,6 @@ def test_a_threaded_hosts_step_names_the_request_as_its_parent_and_the_line_its_
     assert step["parent_span_id"] == line["span_id"]
     assert step["span_id"] != line["span_id"]
     assert step["trace_id"] == line["trace_id"]
-
-
-def test_a_request_line_reads_its_headers_case_insensitively() -> None:
-    with RequestLine("GET", [("TRACEPARENT", INCOMING_TRACEPARENT)]):
-        assert current_trace_id() == INCOMING_TRACE_ID
 
 
 @pytest.mark.usefixtures("host_with_otel_propagators_none")

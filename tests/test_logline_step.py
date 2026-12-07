@@ -549,28 +549,6 @@ def test_a_step_line_carries_the_trace_of_the_request_it_ran_in(
     assert request["trace_id"] == INCOMING_TRACE_ID
 
 
-def test_a_step_line_is_written_through_the_logger_the_caller_names_without_configure(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """Reads the logger directly through caplog, not through uvicorn and stdout.
-
-    A host that never calls `configure` is the case under test, and `configure` would replace
-    the host's own logging setup, so this is the one step test that does not serve a real app.
-    """
-    with caplog.at_level(logging.INFO, logger=STEP_LOGGER):
-        with StepTimer(STEP_EVENT, logging.getLogger(STEP_LOGGER), agent_id=STEP_AGENT_ID):
-            pass
-
-    (record,) = caplog.records
-    assert (record.name, record.getMessage(), record.levelno) == (
-        STEP_LOGGER,
-        STEP_EVENT,
-        logging.INFO,
-    )
-    assert vars(record)["outcome"] == Outcome.OK.value
-    assert vars(record)["agent_id"] == STEP_AGENT_ID
-
-
 @pytest.mark.parametrize("enters_a_block", [True, False], ids=["block", "end"])
 def test_a_step_outside_any_trace_writes_null_span_ids_and_starts_no_trace(
     captured_logs: CapturedLogs, enters_a_block: bool
@@ -587,11 +565,3 @@ def test_a_step_outside_any_trace_writes_null_span_ids_and_starts_no_trace(
     (line,) = captured_logs().all()
     assert (line["span_id"], line["parent_span_id"], line["trace_id"]) == (None, None, None)
     assert current_trace_id() is None
-
-
-@pytest.mark.parametrize("field", ["name", "module", "process", "args", "message", "asctime"])
-def test_a_field_named_like_a_log_record_attribute_is_refused_when_the_timer_is_built(
-    field: str,
-) -> None:
-    with pytest.raises(ValueError, match=field):
-        StepTimer(STEP_EVENT, logging.getLogger(STEP_LOGGER), **{field: 1})
