@@ -1,0 +1,8 @@
+claim_id = "44eb29e724cc45ddae44723c8224298a"
+agent = "Claude e3c52343-c998-4866-abc1-5360c1430fcd"
+role = "builder"
+base = "cf5ffc95fc65050f7cd40c9c4e3ffcd81770ea04"
+branch = "claude/issue-223-logline-declares-core-imports-no-adapter"
+scope = [".importlinter", "docs/ARCHITECTURE.md", "pyproject.toml", "tests"]
+opened_commit = "99184264de6a02c1a8478ab730009da9255df28f"
+whole_reason = "The contract, the markers it requires and the test modules it reclassifies turn green together; a partial landing would leave the imports row red."
