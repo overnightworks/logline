@@ -11,7 +11,7 @@ from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
 from logline.testing import LogStream, parse_lines
 from tests.support.apps import WEBSOCKET_GREETING, build_app
-from tests.support.loggers import CapturedLogs
+from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.serving import serve
 
 pytestmark = pytest.mark.integration
@@ -75,7 +75,7 @@ def test_the_access_log_stays_silent_when_configure_runs_after_uvicorns_default_
     assert "HTTP/1.1" not in captured.out + captured.err
     lines = parse_lines(captured.out)
     loggers = {line["logger"] for line in lines}
-    assert {"uvicorn.error", "some_library", "logline.request"} <= loggers
+    assert {UVICORN_ERROR_LOGGER, "some_library", "logline.request"} <= loggers
 
 
 def test_log_level_silences_uvicorn_lines_after_its_default_config(
@@ -87,7 +87,7 @@ def test_log_level_silences_uvicorn_lines_after_its_default_config(
 
     serve(config, _get_items)
 
-    assert captured_logs().of_logger("uvicorn.error") == []
+    assert captured_logs().of_logger(UVICORN_ERROR_LOGGER) == []
 
 
 @pytest.mark.parametrize("websocket_implementation", ["websockets", "websockets-sansio"])
@@ -112,7 +112,7 @@ def test_no_websocket_path_query_header_or_frame_reaches_any_line(
     serve(config, exercise)
 
     logs = captured_logs()
-    assert logs.of_logger("uvicorn.error")
+    assert logs.of_logger(UVICORN_ERROR_LOGGER)
     # The test's client logs under its own name; the server's are the subject.
     output = "\n".join(
         json.dumps(line) for line in logs.all() if not str(line["logger"]).startswith("websockets")

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib
-import logging
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
@@ -18,7 +17,9 @@ if TYPE_CHECKING:
 pytest.register_assert_rewrite("tests.support")
 
 # Imported after the rewrite is registered, so the helpers' asserts are rewritten.
-all_loggers = importlib.import_module("tests.support.loggers").all_loggers
+loggers = importlib.import_module("tests.support.loggers")
+all_loggers = loggers.all_loggers
+a_new_logger = loggers.a_new_logger
 echo = importlib.import_module("tests.support.outgoing_clients").echo
 
 
@@ -32,7 +33,7 @@ def isolated_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     with restoring_configuration():
         yield
     for logger in all_loggers():
-        saved.get(logger.name, LoggerState(logger, [], [], logging.NOTSET, True)).restore()
+        (saved.get(logger.name) or a_new_logger(logger)).restore()
 
 
 @pytest.fixture

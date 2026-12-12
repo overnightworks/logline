@@ -22,7 +22,7 @@ from tests.support.apps import (
     WEBSOCKET_DENIED_STATUS,
     build_app,
 )
-from tests.support.loggers import CapturedLogs
+from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.raw_app import (
     HELD_PATH,
     NO_COMPLETION_PATH,
@@ -40,7 +40,6 @@ from tests.support.serving import (
 
 pytestmark = pytest.mark.integration
 
-_UVICORN_LOGGER = "uvicorn.error"
 _LOCAL_HOST = "127.0.0.1"
 # TEST-NET-1 (RFC 5737): no local interface owns it, so binding fails without any network.
 _UNOWNED_HOST = "203.0.113.1"
@@ -250,8 +249,10 @@ def test_a_uvicorn_failure_logs_one_literal_event_with_its_code(
     forbidden_in_content = drive()
 
     logs = captured_logs()
-    (line,) = logs.events(str(expected["event"]), logger=_UVICORN_LOGGER)
-    assert len([line for line in logs.of_logger(_UVICORN_LOGGER) if line["level"] == level]) == 1
+    (line,) = logs.events(str(expected["event"]), logger=UVICORN_ERROR_LOGGER)
+    assert (
+        len([line for line in logs.of_logger(UVICORN_ERROR_LOGGER) if line["level"] == level]) == 1
+    )
     assert line["level"] == level
     assert expected.items() <= line.items()
     assert line.keys() <= {*BASE_KEYS, "reason", "error_type", "exception"}
@@ -289,11 +290,11 @@ def test_an_unknown_uvicorn_record_becomes_one_coded_line_without_its_text(
     configure("uvicorn-service")
 
     async def exercise(_base_url: str) -> None:
-        logging.getLogger(_UVICORN_LOGGER).warning(message, *arguments)
+        logging.getLogger(UVICORN_ERROR_LOGGER).warning(message, *arguments)
 
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    (line,) = captured_logs().events("uvicorn.unknown_record", logger=_UVICORN_LOGGER)
+    (line,) = captured_logs().events("uvicorn.unknown_record", logger=UVICORN_ERROR_LOGGER)
     assert line["level"] == "warning"
     assert line.keys() == BASE_KEYS
     assert "detail" not in _content_of(line)
@@ -303,7 +304,7 @@ def _websocket_lines(logs: LogStream) -> list[tuple[str, str, object]]:
     """The `(level, event, status)` of each WebSocket line of the server, in the order written."""
     return [
         (str(line["level"]), str(line["event"]), line.get("status"))
-        for line in logs.of_logger(_UVICORN_LOGGER)
+        for line in logs.of_logger(UVICORN_ERROR_LOGGER)
         if str(line["event"]).startswith("websocket_")
     ]
 
@@ -321,7 +322,7 @@ def test_a_malformed_websocket_upgrade_logs_one_literal_refusal(
 
     logs = captured_logs()
     assert _websocket_lines(logs) == [("info", _REFUSED, _MALFORMED_UPGRADE_STATUS)]
-    (line,) = logs.events(_REFUSED, logger=_UVICORN_LOGGER)
+    (line,) = logs.events(_REFUSED, logger=UVICORN_ERROR_LOGGER)
     assert line.keys() <= {*BASE_KEYS, "status"}
     assert "Bad Request" not in _content_of(line)
 
@@ -411,7 +412,7 @@ def test_a_start_and_stop_logs_only_the_literal_lifecycle_events(
     lines = [
         line
         for line in captured_logs().all()
-        if line["logger"] in {_UVICORN_LOGGER, LIFESPAN_LOGGER_NAME}
+        if line["logger"] in {UVICORN_ERROR_LOGGER, LIFESPAN_LOGGER_NAME}
     ]
     assert [(line["level"], line["event"]) for line in lines] == [
         ("info", event) for event in events
@@ -443,14 +444,14 @@ def test_a_record_without_exc_info_and_with_odd_args_passes_the_filter(
     captured_logs: CapturedLogs,
 ) -> None:
     configure("uvicorn-service")
-    uvicorn_logger = logging.getLogger(_UVICORN_LOGGER)
+    uvicorn_logger = logging.getLogger(UVICORN_ERROR_LOGGER)
 
     for template in ("Exception in ASGI application\n", "connection rejected (%d %s)"):
         uvicorn_logger.handle(
-            logging.LogRecord(_UVICORN_LOGGER, logging.ERROR, __file__, 0, template, (), None)
+            logging.LogRecord(UVICORN_ERROR_LOGGER, logging.ERROR, __file__, 0, template, (), None)
         )
 
-    lines = captured_logs().of_logger(_UVICORN_LOGGER)
+    lines = captured_logs().of_logger(UVICORN_ERROR_LOGGER)
     assert [line["event"] for line in lines] == ["asgi_app.failed", "websocket_upgrade.refused"]
     assert not {"error_type", "status"} & {key for line in lines for key in line}
 
@@ -463,8 +464,8 @@ def test_a_websocket_under_the_debug_level_never_enables_uvicorn_debug_records(
 
     send_a_malformed_websocket_upgrade("websockets-sansio")
 
-    assert not logging.getLogger("uvicorn.error").isEnabledFor(logging.DEBUG)
-    (line,) = captured_logs().events(_REFUSED, logger=_UVICORN_LOGGER)
+    assert not logging.getLogger(UVICORN_ERROR_LOGGER).isEnabledFor(logging.DEBUG)
+    (line,) = captured_logs().events(_REFUSED, logger=UVICORN_ERROR_LOGGER)
     assert line["level"] == "info"
 
 
@@ -482,7 +483,7 @@ def test_an_upgrade_without_a_websocket_library_logs_both_refusals(
 
     lines = [
         line
-        for line in captured_logs().of_logger(_UVICORN_LOGGER)
+        for line in captured_logs().of_logger(UVICORN_ERROR_LOGGER)
         if str(line["event"]).startswith("http_request.")
     ]
     assert [(line["level"], line["event"], line["reason"]) for line in lines] == [
@@ -498,7 +499,7 @@ def test_an_app_without_a_lifespan_logs_one_literal_line(
 
     serve(uvicorn.Config(RawApp(), log_config=None))
 
-    lines = captured_logs().of_logger(_UVICORN_LOGGER)
+    lines = captured_logs().of_logger(UVICORN_ERROR_LOGGER)
     assert "app_lifespan.unsupported" in [line["event"] for line in lines]
     assert {line["event"] for line in lines} <= {
         "server_process.started",
@@ -515,7 +516,7 @@ def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
 ) -> None:
     configure("uvicorn-service")
 
-    with WrittenEvents(_UVICORN_LOGGER) as written:
+    with WrittenEvents(UVICORN_ERROR_LOGGER) as written:
 
         async def exercise(base_url: str) -> None:
             async with httpx.AsyncClient(base_url=base_url) as client:
@@ -527,7 +528,7 @@ def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
         )
         serve(config, exercise)
 
-    lines = captured_logs().of_logger(_UVICORN_LOGGER)
+    lines = captured_logs().of_logger(UVICORN_ERROR_LOGGER)
     assert [(line["level"], line["event"]) for line in lines] == [
         ("info", "server_process.started"),
         ("info", "server_process.limit_reached"),
@@ -574,13 +575,13 @@ def test_a_record_of_a_template_the_real_servers_do_not_reach_in_range_is_coded_
     error = ValueError("frame detail") if exc_info else None
     record_exc_info = (ValueError, error, error.__traceback__) if error else None
 
-    logging.getLogger(_UVICORN_LOGGER).handle(
+    logging.getLogger(UVICORN_ERROR_LOGGER).handle(
         logging.LogRecord(
-            _UVICORN_LOGGER, logging.WARNING, __file__, 0, template, arguments, record_exc_info
+            UVICORN_ERROR_LOGGER, logging.WARNING, __file__, 0, template, arguments, record_exc_info
         )
     )
 
-    (line,) = captured_logs().of_logger(_UVICORN_LOGGER)
+    (line,) = captured_logs().of_logger(UVICORN_ERROR_LOGGER)
     assert line["level"] == "warning"
     assert expected.items() <= line.items()
     assert line.keys() <= {*BASE_KEYS, "reason"}
