@@ -44,7 +44,7 @@ _DEFAULT_LEVEL_NAME = "info"
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi")
 # Each carries content below its cap: a URL with its query, an MCP session id, a postgres
 # server notice, the credentials file path botocore writes at INFO, and spoken text and
-# phonemes, which piper writes at WARNING and, since 1.9.0, under the name `piper_tts`.
+# phonemes, which piper writes at DEBUG and WARNING and, since 1.9.0, under the name `piper_tts`.
 CAPPED_LOGGER_LEVELS = {
     "httpx": logging.WARNING,
     "httpx2": logging.WARNING,
