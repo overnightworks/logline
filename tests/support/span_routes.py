@@ -108,11 +108,14 @@ def _add_generator_routes(app: FastAPI) -> None:
         return {}
 
 
+TURN_LOGGER = "tests.turns"
+
+
 def _add_turn_route(app: FastAPI) -> None:
     """A socket that answers each JSON message
-    `{"traceparent": str | null, "do": str, "failure": str | null, "logger": str}`.
+    `{"traceparent": str | null, "do": str, "failure": str | null}`.
 
-    A message is a turn that logs to the named logger and sends one frame from inside its trace
+    A message is a turn that logs to `TURN_LOGGER` and sends one frame from inside its trace
     and one from after it. `log` only logs, `step` runs a step and sends the step's span in the
     frame from inside; `enter` enters a step the socket keeps, `exit` ends it in a later turn,
     and `exit-then-step` ends it and then runs a step in that same turn. A turn with a `failure`
@@ -125,7 +128,7 @@ def _add_turn_route(app: FastAPI) -> None:
         await websocket.accept()
         kept: StepTimer | None = None
         async for message in websocket.iter_json():
-            logger = structlog.get_logger(message["logger"])
+            logger = structlog.get_logger(TURN_LOGGER)
             failure = RuntimeError(message["failure"]) if message["failure"] is not None else None
             answer: dict[str, str | bool | None] = {"raised": None, "same": None}
             try:
@@ -159,7 +162,7 @@ def _add_turn_route(app: FastAPI) -> None:
 
 
 def add_span_routes(app: FastAPI) -> None:
-    """Add every route whose steps the span tests read."""
+    """Add every route the span and trace tests read: the step routes and the turn route."""
     _add_nesting_routes(app)
     _add_generator_routes(app)
     _add_turn_route(app)

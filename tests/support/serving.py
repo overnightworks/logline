@@ -15,7 +15,7 @@ from logline import configure
 from logline.testing import LogLine, LogStream
 from tests.support.apps import WEBSOCKET_DENIED_PATH, build_app
 from tests.support.loggers import CapturedLogs, session_lines
-from tests.support.span_routes import TURNS_PATH
+from tests.support.span_routes import TURN_LOGGER, TURNS_PATH
 
 HTTP_IMPLEMENTATIONS = ["h11", "httptools"]
 # The implementations a test means by name, never by uvicorn's default `ws="auto"`, which
@@ -180,14 +180,12 @@ def send_a_malformed_websocket_upgrade(implementation: str) -> None:
 
 type TurnFrame = dict[str, str | bool | None]
 
-TURN_LOGGER = "tests.turns"
-
 
 def turn(
     traceparent: str | None = None, action: str = "log", *, failure: str | None = None
 ) -> dict[str, str | None]:
     """A message for the turn route: what to do in the turn, under which incoming traceparent."""
-    return {"do": action, "traceparent": traceparent, "failure": failure, "logger": TURN_LOGGER}
+    return {"do": action, "traceparent": traceparent, "failure": failure}
 
 
 @dataclass(frozen=True)
