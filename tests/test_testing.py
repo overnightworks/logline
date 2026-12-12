@@ -1,3 +1,4 @@
+import ast
 import asyncio
 import contextlib
 import http.client
@@ -8,6 +9,7 @@ import warnings
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 import httpx2
@@ -17,6 +19,7 @@ from opentelemetry.propagate import get_global_textmap, set_global_textmap
 from opentelemetry.propagators.composite import CompositePropagator
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
+import logline.testing as testing_module
 from logline import REQUEST_EVENT, RequestLine, configure
 from logline.request import REQUEST_LOGGER_NAME
 from logline.testing import LogLine, LogStream, captured, configured, parse_lines
@@ -248,6 +251,23 @@ def test_a_wrapper_put_on_a_patched_method_after_configure_survives_the_block(
 
     assert getattr(client_class, method) is wrapper
     assert (len(wrapped_calls), TRACEPARENT in echo.last) == (1, False)
+
+
+def test_testing_module_imports_no_test_framework() -> None:
+    assert testing_module.__file__ is not None
+    module = Path(testing_module.__file__).read_text(encoding="utf-8")
+    imported: set[str] = set()
+    for node in ast.walk(ast.parse(module)):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            imported.add(node.module.split(".")[0])
+    allowed = (set(sys.stdlib_module_names) - {"unittest"}) | {
+        "logline",
+        "structlog",
+        "opentelemetry",
+    }
+    assert imported <= allowed
 
 
 def test_parse_lines_skips_blank_lines_and_preserves_order() -> None:

@@ -1,9 +1,11 @@
+import ast
 import sys
 from collections.abc import Callable
-from pathlib import PurePath
+from pathlib import Path, PurePath
 
 import pytest
 
+import logline.check as check_module
 from logline.check import Finding, Rule, check
 from tests.support.check_cases import STDLIB, case, rules
 from tests.support.named_event_cases import NAMED_EVENT_CASES
@@ -593,3 +595,19 @@ def test_column_counts_characters_not_bytes() -> None:
         "import structlog\nlog = structlog.get_logger()\n" + source, PurePath("host.py")
     )
     assert [finding.column for finding in findings] == [19]
+
+
+def test_check_imports_only_the_standard_library_and_logline_standard() -> None:
+    module = Path(check_module.__file__).read_text(encoding="utf-8")
+    imported: set[str] = set()
+    for node in ast.walk(ast.parse(module)):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            imported.add(node.module)
+    foreign = {
+        name
+        for name in imported
+        if name.split(".")[0] not in sys.stdlib_module_names and name != "logline.standard"
+    }
+    assert foreign == set()
