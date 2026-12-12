@@ -1,0 +1,8 @@
+claim_id = "1d63d778a526426cb5ee4e97eec07fb8"
+agent = "Claude 5540e870-b824-4f76-ad65-ee5234e662b7"
+role = "builder"
+base = "e1a39672d80a5c70efe4dfc2a5b04e21cd7b11f6"
+branch = "claude/issue-246-a-failing-repeating-background-run-s-lin"
+scope = ["README.md", "src/logline/__init__.py", "src/logline/step.py", "tests/test_step.py"]
+opened_commit = "15f0526ecaeeedceeb86b531ee5a7b9b8aaa8d3a"
+whole_reason = "One helper with its export, its README row and its unit tests; split, the row and the helper would land apart."
