@@ -1,0 +1,7 @@
+claim_id = "e075e009b5f84d82956ea3d7f05bf6fd"
+agent = "Claude 5540e870-b824-4f76-ad65-ee5234e662b7"
+role = "builder"
+base = "1320462a696807150f7206ca0c4b931090054000"
+branch = "claude/issue-242-the-import-contracts-forbid-the-standard"
+scope = [".importlinter"]
+opened_commit = "3916fdb95b1d021d135c3093c5c9c5b8a1e1533b"
