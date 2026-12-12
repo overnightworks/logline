@@ -1,0 +1,8 @@
+claim_id = "cbb5262777064929a6958e3637185d51"
+agent = "Claude 5540e870-b824-4f76-ad65-ee5234e662b7"
+role = "builder"
+base = "1320462a696807150f7206ca0c4b931090054000"
+branch = "claude/issue-240-one-turn-harness-no-restated-import-cont"
+scope = ["tests"]
+opened_commit = "60cd4d6ae7c6673716b6c7d1016d23b769f476da"
+whole_reason = "Three small test-only findings under tests; split, each lane would be a few lines."
