@@ -44,4 +44,4 @@ CAPPED_LOGGER_NAMES = list(CAPPED_LOGGER_LEVELS)
 
 def cap_of(logger_name: str) -> int:
     """The level a test expects `logger_name` to be capped at: WARNING, but ERROR for piper."""
-    return logging.ERROR if logger_name == "piper" else logging.WARNING
+    return logging.ERROR if logger_name in {"piper", "piper_tts"} else logging.WARNING
