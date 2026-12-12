@@ -1,5 +1,6 @@
-# logline speaks ASGI and nothing else: it imports no web framework or server, and an HTTP client
-# only in its outgoing-trace module, so every host can take it. quality's CI gate checks the
+# logline speaks ASGI and nothing else: it imports no web framework or server, no standard-library
+# HTTP, URL, socket-server or WSGI module, and an HTTP client only in its outgoing-trace module,
+# so every host can take it. quality's CI gate checks the
 # contracts over the real import graph.
 [importlinter]
 include_external_packages = True
@@ -7,7 +8,7 @@ root_packages =
     logline
 
 [importlinter:contract:logline-imports-no-web-framework]
-name = logline imports no web framework or server, and an HTTP client only in its outgoing-trace module
+name = logline imports no web framework or server, no standard-library HTTP or WSGI module, and an HTTP client only in its outgoing-trace module
 type = forbidden
 source_modules =
     logline
@@ -25,7 +26,12 @@ forbidden_modules =
     botocore
     boto3
     aiohttp
+    http
+    urllib
+    socketserver
+    wsgiref
 ignore_imports =
+    logline.outgoing_trace -> http
     logline.outgoing_trace -> httpx
     logline.outgoing_trace -> httpx2
     logline.outgoing_trace -> websockets
