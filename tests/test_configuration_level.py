@@ -88,13 +88,14 @@ _LEVELS = [logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR, logging.
 
 # The child loggers each capped library writes through, which inherit the cap of their parent.
 _CHILD_OF_CAPPED = {
-    "mcp": "mcp.client.streamable_http",
-    "botocore": "botocore.credentials",
-    "piper": "piper.voice",
+    "mcp": ("mcp.client.streamable_http",),
+    "botocore": ("botocore.credentials",),
+    "piper": ("piper.voice",),
+    "piper_tts": ("piper_tts.voice", "piper_tts.phoneme_ids"),
 }
 _EMITTING_LOGGERS = [
     *((name, name) for name in CAPPED_LOGGER_NAMES),
-    *((name, child) for name, child in _CHILD_OF_CAPPED.items()),
+    *((name, child) for name, children in _CHILD_OF_CAPPED.items() for child in children),
 ]
 
 
@@ -113,20 +114,22 @@ def _steps_from(cap: int, steps: int) -> int:
         pytest.param(1, 1, True, id="a root level above the cap lets a line at that level through"),
         pytest.param(None, -1, False, id="the debug root level leaves a line below the cap out"),
         pytest.param(None, 0, True, id="the debug root level lets a line at the cap through"),
+        pytest.param(None, None, False, id="the debug root level leaves a debug line out"),
     ],
 )
 def test_a_logger_cap_only_raises_the_floor_of_the_log_level(
     capped: str,
     emitting: str,
     setting_steps: int | None,
-    emitted_steps: int,
+    emitted_steps: int | None,
     appears: bool,
 ) -> None:
     cap = cap_of(capped)
     setting = logging.DEBUG if setting_steps is None else _steps_from(cap, setting_steps)
+    emitted = logging.DEBUG if emitted_steps is None else _steps_from(cap, emitted_steps)
 
     with captured("levels", level=setting) as stream:
-        logging.getLogger(emitting).log(_steps_from(cap, emitted_steps), "capped library line")
+        logging.getLogger(emitting).log(emitted, "capped library line")
 
     assert ("capped library line" in {line["event"] for line in stream.all()}) is appears
 
