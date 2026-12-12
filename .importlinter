@@ -8,7 +8,7 @@ root_packages =
     logline
 
 [importlinter:contract:logline-imports-no-web-framework]
-name = logline imports no web framework or server, no standard-library HTTP or WSGI module, and an HTTP client only in its outgoing-trace module
+name = logline imports no web framework or server, and an HTTP client only in its outgoing-trace module
 type = forbidden
 source_modules =
     logline
