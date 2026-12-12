@@ -1,0 +1,7 @@
+claim_id = "d8b66e24bfe54c77a1f65de6821108b3"
+agent = "Claude 5540e870-b824-4f76-ad65-ee5234e662b7"
+role = "builder"
+base = "ba62f87d454ecb01a624a8fa80ac7b76335572f9"
+branch = "fix/logline-1-19-1"
+scope = ["src/logline/__init__.py"]
+opened_commit = "bcb224ecc670c7fd233dc030e2573a38e54143d5"
