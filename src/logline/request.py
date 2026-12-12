@@ -59,18 +59,18 @@ class _RequestRecord:
     ip: str | None
     route: str | None
 
+    def line_fields(self) -> dict[str, str | None]:
+        """The fields both ending lines carry from the record; an empty route reads `None`."""
+        return {"route": self.route or None, "sub": self.sub, "ip": self.ip}
+
 
 def _record_of(scope: Scope) -> _RequestRecord | None:
     return scope.get("state", {}).get(_STATE_KEY)
 
 
-def _share_record(scope: Scope, record: _RequestRecord) -> None:
-    scope.setdefault("state", {})[_STATE_KEY] = record
-
-
 def _open_record(scope: Scope) -> _RequestRecord:
     record = _RequestRecord(sub=None, ip=_client_host(scope), route=None)
-    _share_record(scope, record)
+    scope.setdefault("state", {})[_STATE_KEY] = record
     return record
 
 
@@ -141,11 +141,13 @@ class RequestLine:
     def __init__(
         self, method: str, headers: Iterable[tuple[str, str]], *, ip: str | None = None
     ) -> None:
-        self._open(method, request_trace(headers), ip)
+        self._open(method, request_trace(headers), _RequestRecord(sub=None, ip=ip, route=None))
 
-    def _open(self, method: str, trace: AbstractContextManager[Context], ip: str | None) -> None:
+    def _open(
+        self, method: str, trace: AbstractContextManager[Context], record: _RequestRecord
+    ) -> None:
         self._method = _method_code(method)
-        self._record = _RequestRecord(sub=None, ip=ip, route=None)
+        self._record = record
         self._trace = trace
         self._span: Context | None = None
         self._status: int | None = None
@@ -196,11 +198,9 @@ class RequestLine:
                 REQUEST_EVENT,
                 outcome=raised_outcome or _outcome_of_status(status),
                 method=self._method,
-                route=self._record.route or None,
                 status=status,
                 duration_ms=self._stopwatch.elapsed_ms(),
-                sub=self._record.sub,
-                ip=self._record.ip,
+                **self._record.line_fields(),
                 **span_ids,
             )
 
@@ -209,8 +209,7 @@ class _ScopeRequestLine(RequestLine):
     """The middleware's line: the scope's byte header pairs are no public parameter."""
 
     def __init__(self, scope: Scope) -> None:
-        self._open(scope["method"], request_trace(scope["headers"]), _client_host(scope))
-        _share_record(scope, self._record)
+        self._open(scope["method"], request_trace(scope["headers"]), _open_record(scope))
 
     def note_framework_route(self, scope: Scope) -> None:
         _note_framework_route(scope, self._record)
@@ -273,10 +272,8 @@ class RequestLineMiddleware:
                     _request_logger.info(
                         WEBSOCKET_EVENT,
                         outcome=end.outcome,
-                        route=record.route or None,
                         duration_ms=stopwatch.elapsed_ms(),
-                        sub=record.sub,
-                        ip=record.ip,
+                        **record.line_fields(),
                         close_code=end.close_code,
                         **span_ids,
                         **({} if end.status is None else {"status": end.status}),
