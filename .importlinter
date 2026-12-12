@@ -1,5 +1,6 @@
-# logline speaks ASGI and nothing else: it imports no web framework or server, and an HTTP client
-# only in its outgoing-trace module, so every host can take it. quality's CI gate checks the
+# logline speaks ASGI and nothing else: it imports no web framework or server, no standard-library
+# HTTP, URL, socket-server or WSGI module, and an HTTP client only in its outgoing-trace module,
+# so every host can take it. quality's CI gate checks the
 # contracts over the real import graph.
 [importlinter]
 include_external_packages = True
@@ -29,6 +30,33 @@ ignore_imports =
     logline.outgoing_trace -> httpx
     logline.outgoing_trace -> httpx2
     logline.outgoing_trace -> websockets
+
+[importlinter:contract:logline-modules-but-outgoing-trace-import-no-standard-library-http]
+name = every logline module but the outgoing-trace module imports no standard-library HTTP, URL, socket-server or WSGI module
+type = forbidden
+as_packages = False
+source_modules =
+    logline
+    logline.asgi
+    logline.asyncio_records
+    logline.check
+    logline.configuration
+    logline.lifespan
+    logline.process_failures
+    logline.record
+    logline.request
+    logline.standard
+    logline.step
+    logline.testing
+    logline.trace
+    logline.uvicorn_records
+    logline.websocket
+forbidden_modules =
+    http
+    urllib
+    socketserver
+    wsgiref
+allow_indirect_imports = True
 
 [importlinter:contract:logline-check-imports-only-the-standard-library-and-standard]
 name = logline.check imports only the standard library and logline.standard
