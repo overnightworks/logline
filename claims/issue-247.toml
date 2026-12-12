@@ -1,0 +1,8 @@
+claim_id = "a74cf13b07ac4209b55c3c9a23a93c19"
+agent = "Claude 5540e870-b824-4f76-ad65-ee5234e662b7"
+role = "builder"
+base = "076f32bbc07a37a9262953934f75fabdb222293d"
+branch = "claude/issue-247-piper-s-renamed-piper-tts-loggers-stay-c"
+scope = ["README.md", "src/logline/configuration.py", "tests/support/loggers.py", "tests/test_configuration_level.py"]
+opened_commit = "d027ba8da7bc39a17a1c37b7d8b7c4800be9a56b"
+whole_reason = "One cap entry with its README lines and its two test files; split, the proof would land apart from the cap."
