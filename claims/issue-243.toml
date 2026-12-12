@@ -1,7 +1,0 @@
-claim_id = "b33d772ac5ed45868389da2296489d93"
-agent = "Claude 5540e870-b824-4f76-ad65-ee5234e662b7"
-role = "builder"
-base = "1320462a696807150f7206ca0c4b931090054000"
-branch = "claude/issue-243-one-owner-renders-the-request-record-s-l"
-scope = ["src/logline/request.py"]
-opened_commit = "280f8df6d1bd2d60e4d26068577d0f8079a4ce59"
