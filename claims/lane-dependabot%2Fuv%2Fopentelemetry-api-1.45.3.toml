@@ -1,7 +1,0 @@
-claim_id = "e6e9263183ac4d80b2e44e6633ef1302"
-agent = "Claude 5540e870-b824-4f76-ad65-ee5234e662b7"
-role = "builder"
-base = "754f2c8a2e9c0abda5fa295fe64bb41f38c020c3"
-branch = "dependabot/uv/opentelemetry-api-1.45.3"
-scope = ["uv.lock"]
-opened_commit = "4b8fb59fe318200f316fd16f074842405a984d8c"
