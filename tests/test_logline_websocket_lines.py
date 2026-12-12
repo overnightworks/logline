@@ -30,14 +30,13 @@ from tests.support.apps import (
     build_app,
 )
 from tests.support.incoming_trace import INCOMING_TRACE_ID, INCOMING_TRACEPARENT
-from tests.support.loggers import CapturedLogs, session_lines
+from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs, session_lines
 from tests.support.serving import serve
 from tests.support.standard import assert_carried_only_under_person_fields
 
 pytestmark = pytest.mark.integration
 
 _CLIENT_CLOSE_CODE = 4001
-_UVICORN_LOGGER = "uvicorn.error"
 
 type Client = Callable[[str], Awaitable[None]]
 
@@ -183,7 +182,7 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     assert CLOSING_LINE_KEYS <= line.keys() <= allowed
     assert isinstance(line["duration_ms"], int | float)
     assert not [line for line in logs.all() if str(line["event"]).startswith("request.")]
-    server_events = {line["event"] for line in logs.of_logger(_UVICORN_LOGGER)}
+    server_events = {line["event"] for line in logs.of_logger(UVICORN_ERROR_LOGGER)}
     assert not absent_events & {str(event) for event in server_events}
 
 
@@ -213,7 +212,7 @@ def test_every_line_of_a_websocket_session_carries_the_sessions_trace_id(
     assert app_line["event"] == SESSION_EVENT_IN_APP
     assert isinstance(session_line["trace_id"], str)
     assert session_line["trace_id"] == app_line["trace_id"]
-    failures = [line for line in logs.of_logger(_UVICORN_LOGGER) if line["level"] == "error"]
+    failures = [line for line in logs.of_logger(UVICORN_ERROR_LOGGER) if line["level"] == "error"]
     assert [line["trace_id"] for line in failures] == (
         [session_line["trace_id"]] if session.app_failure_logged else []
     )
@@ -236,7 +235,7 @@ def test_concurrent_sessions_each_write_their_own_line(
     }
     assert not [
         line
-        for line in logs.of_logger(_UVICORN_LOGGER)
+        for line in logs.of_logger(UVICORN_ERROR_LOGGER)
         if str(line["event"]) in {"websocket_handshake.failed", _REFUSAL_EVENT}
     ]
 

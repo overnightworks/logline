@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import httpx
+import structlog
 from fastapi import FastAPI, Request, WebSocket
 
 from logline import StepTimer, current_traceparent, outgoing_headers, unit_trace
@@ -108,11 +109,15 @@ def _add_generator_routes(app: FastAPI) -> None:
 
 
 def _add_turn_route(app: FastAPI) -> None:
-    """A socket that answers each JSON message `{"traceparent": str | null, "do": str}`.
+    """A socket that answers each JSON message
+    `{"traceparent": str | null, "do": str, "failure": str | null, "logger": str}`.
 
-    A message is a turn. `step` runs a step in it and answers the traceparent of the step's span;
-    `enter` enters a step the socket keeps, `exit` ends it in a later turn, and `exit-then-step`
-    ends it and then runs a step in that same turn.
+    A message is a turn that logs to the named logger and sends one frame from inside its trace
+    and one from after it. `log` only logs, `step` runs a step and sends the step's span in the
+    frame from inside; `enter` enters a step the socket keeps, `exit` ends it in a later turn,
+    and `exit-then-step` ends it and then runs a step in that same turn. A turn with a `failure`
+    raises `RuntimeError(failure)` from inside its trace; the frame from after it says whether
+    the exception the host caught is the one raised.
     """
 
     @app.websocket(TURNS_PATH)
@@ -120,24 +125,37 @@ def _add_turn_route(app: FastAPI) -> None:
         await websocket.accept()
         kept: StepTimer | None = None
         async for message in websocket.iter_json():
-            answer: dict[str, str | None] = {"traceparent": None}
-            with unit_trace(message["traceparent"]):
-                match message["do"]:
-                    case "step":
-                        async with _step():
-                            answer = {"traceparent": current_traceparent()}
-                    case "enter":
-                        kept = _step()
-                        await kept.__aenter__()
-                    case "exit":
-                        assert kept is not None
-                        await kept.__aexit__(None, None, None)
-                    case _:
-                        assert kept is not None
-                        await kept.__aexit__(None, None, None)
-                        async with _step():
-                            answer = {"traceparent": current_traceparent()}
-            await websocket.send_json(answer)
+            logger = structlog.get_logger(message["logger"])
+            failure = RuntimeError(message["failure"]) if message["failure"] is not None else None
+            answer: dict[str, str | bool | None] = {"raised": None, "same": None}
+            try:
+                with unit_trace(message["traceparent"]):
+                    logger.info("inside the turn")
+                    inside = current_traceparent()
+                    match message["do"]:
+                        case "log":
+                            pass
+                        case "step":
+                            async with _step():
+                                inside = current_traceparent()
+                        case "enter":
+                            kept = _step()
+                            await kept.__aenter__()
+                        case "exit":
+                            assert kept is not None
+                            await kept.__aexit__(None, None, None)
+                        case _:
+                            assert kept is not None
+                            await kept.__aexit__(None, None, None)
+                            async with _step():
+                                inside = current_traceparent()
+                    await websocket.send_json({"traceparent": inside})
+                    if failure is not None:
+                        raise failure
+            except RuntimeError as caught:
+                answer = {"raised": str(caught), "same": caught is failure}
+            logger.info("after the turn")
+            await websocket.send_json({"traceparent": current_traceparent(), **answer})
 
 
 def add_span_routes(app: FastAPI) -> None:

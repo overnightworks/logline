@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import socket
 from collections.abc import Awaitable, Callable
@@ -8,10 +9,13 @@ from types import TracebackType
 import httpx
 import pytest
 import uvicorn
+from websockets.asyncio.client import connect
 
 from logline import configure
-from logline.testing import LogStream
+from logline.testing import LogLine, LogStream
 from tests.support.apps import WEBSOCKET_DENIED_PATH, build_app
+from tests.support.loggers import CapturedLogs, session_lines
+from tests.support.span_routes import TURNS_PATH
 
 HTTP_IMPLEMENTATIONS = ["h11", "httptools"]
 # The implementations a test means by name, never by uvicorn's default `ws="auto"`, which
@@ -172,3 +176,53 @@ def send_a_malformed_websocket_upgrade(implementation: str) -> None:
         )
 
     serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
+
+
+type TurnFrame = dict[str, str | bool | None]
+
+TURN_LOGGER = "tests.turns"
+
+
+def turn(
+    traceparent: str | None = None, action: str = "log", *, failure: str | None = None
+) -> dict[str, str | None]:
+    """A message for the turn route: what to do in the turn, under which incoming traceparent."""
+    return {"do": action, "traceparent": traceparent, "failure": failure, "logger": TURN_LOGGER}
+
+
+@dataclass(frozen=True)
+class PlayedTurns:
+    """What the turn route answered and every line the played turns wrote."""
+
+    frames: list[tuple[TurnFrame, TurnFrame]]
+    logs: LogStream
+
+    @property
+    def turn_lines(self) -> list[LogLine]:
+        """The lines the turns logged themselves."""
+        return self.logs.of_logger(TURN_LOGGER)
+
+    @property
+    def session_line(self) -> LogLine:
+        """The line of the one session the turns were sent over."""
+        (line,) = session_lines(self.logs)
+        return line
+
+
+def play_turns(
+    captured_logs: CapturedLogs, implementation: str, turns: list[dict[str, str | None]]
+) -> PlayedTurns:
+    """Send each turn to the served socket; return its two frames each and every line written."""
+    configure("turn-service")
+    frames: list[tuple[TurnFrame, TurnFrame]] = []
+
+    async def exercise(base_url: str) -> None:
+        async with connect(base_url.replace("http", "ws") + TURNS_PATH) as websocket:
+            for message in turns:
+                await websocket.send(json.dumps(message))
+                inside = json.loads(await websocket.recv())
+                after = json.loads(await websocket.recv())
+                frames.append((inside, after))
+
+    serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
+    return PlayedTurns(frames, captured_logs())

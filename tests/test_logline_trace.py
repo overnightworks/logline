@@ -22,9 +22,9 @@ from tests.support.incoming_trace import (
     INCOMING_TRACEPARENT,
     TRACEPARENT_PATTERN,
 )
-from tests.support.loggers import CapturedLogs, session_lines
+from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs, session_lines
 from tests.support.propagators import SPAN_HEADER, SingleHeaderPropagator
-from tests.support.serving import WEBSOCKET_IMPLEMENTATIONS, serve
+from tests.support.serving import WEBSOCKET_IMPLEMENTATIONS, play_turns, serve, turn
 
 pytestmark = pytest.mark.integration
 
@@ -64,7 +64,7 @@ def test_an_incoming_traceparent_gives_every_line_of_the_request_its_trace_id(
 
     lines = captured_logs().all()
     in_request = [
-        line for line in lines if line["logger"] not in {"uvicorn.error", LIFESPAN_LOGGER_NAME}
+        line for line in lines if line["logger"] not in {UVICORN_ERROR_LOGGER, LIFESPAN_LOGGER_NAME}
     ]
     assert len(in_request) == lines_in_the_request
     assert {line["trace_id"] for line in in_request} == {INCOMING_TRACE_ID}
@@ -119,7 +119,7 @@ def test_the_error_line_of_an_unhandled_exception_carries_the_requests_trace_id(
     serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
     logs = captured_logs()
-    failures = [line for line in logs.of_logger("uvicorn.error") if line["level"] == "error"]
+    failures = [line for line in logs.of_logger(UVICORN_ERROR_LOGGER) if line["level"] == "error"]
     assert [line["trace_id"] for line in [*failures, *logs.request_lines()]] == [
         INCOMING_TRACE_ID,
         INCOMING_TRACE_ID,
@@ -240,9 +240,6 @@ def test_with_otel_propagators_none_a_unit_starts_a_new_trace_and_hands_nothing_
         assert current_traceparent() is None
 
 
-type _Frame = dict[str, str | bool | None]
-
-
 @pytest.fixture(params=WEBSOCKET_IMPLEMENTATIONS)
 def implementation(request: pytest.FixtureRequest) -> str:
     return str(request.param)
@@ -322,40 +319,15 @@ def test_two_sessions_without_a_traceparent_get_different_traces(
     assert first["trace_id"] != second["trace_id"]
 
 
-def _play_turns(
-    captured_logs: CapturedLogs, implementation: str, turns: list[dict[str, str | None]]
-) -> tuple[list[tuple[_Frame, _Frame]], list[LogLine], LogLine]:
-    """Send each turn to the served socket; return its frames, its lines and the session line."""
-    configure("trace-service")
-    logger_name = "tests.turns"
-    frames: list[tuple[_Frame, _Frame]] = []
-
-    async def exercise(base_url: str) -> None:
-        async with connect(base_url.replace("http", "ws") + "/turns") as websocket:
-            for turn in turns:
-                await websocket.send(json.dumps({**turn, "logger": logger_name}))
-                inside = json.loads(await websocket.recv())
-                after = json.loads(await websocket.recv())
-                frames.append((inside, after))
-
-    serve(uvicorn.Config(build_app(), log_config=None, ws=implementation), exercise)
-    logs = captured_logs()
-    (session_line,) = session_lines(logs)
-    return frames, logs.of_logger(logger_name), session_line
-
-
-def _turn(traceparent: str | None = None, *, failure: str | None = None) -> dict[str, str | None]:
-    return {"traceparent": traceparent, "failure": failure}
-
-
 def test_a_turn_that_raises_leaves_the_sessions_trace_on_the_sockets_later_lines(
     captured_logs: CapturedLogs, implementation: str
 ) -> None:
     incoming = INCOMING_TRACEPARENT
 
-    frames, lines, session_line = _play_turns(
-        captured_logs, implementation, [_turn(incoming, failure="the turn failed"), _turn()]
+    played = play_turns(
+        captured_logs, implementation, [turn(incoming, failure="the turn failed"), turn()]
     )
+    frames, lines, session_line = played.frames, played.turn_lines, played.session_line
 
     session_trace_id = session_line["trace_id"]
     assert isinstance(session_trace_id, str)
@@ -381,9 +353,8 @@ def test_two_turns_carrying_one_traceparent_log_that_trace_id_and_hand_on_the_se
 ) -> None:
     incoming = INCOMING_TRACEPARENT
 
-    frames, lines, _ = _play_turns(
-        captured_logs, implementation, [_turn(incoming), _turn(incoming)]
-    )
+    played = play_turns(captured_logs, implementation, [turn(incoming), turn(incoming)])
+    frames, lines = played.frames, played.turn_lines
 
     inside_lines = [line for line in lines if line["event"] == "inside the turn"]
     assert [line["trace_id"] for line in inside_lines] == [INCOMING_TRACE_ID] * 2
@@ -400,7 +371,8 @@ def test_two_turns_carrying_one_traceparent_log_that_trace_id_and_hand_on_the_se
 def test_a_turn_without_a_valid_traceparent_starts_a_new_trace_with_flags_00(
     captured_logs: CapturedLogs, implementation: str, incoming: str | None
 ) -> None:
-    frames, lines, _ = _play_turns(captured_logs, implementation, [_turn(incoming)])
+    played = play_turns(captured_logs, implementation, [turn(incoming)])
+    frames, lines = played.frames, played.turn_lines
 
     match = TRACEPARENT_PATTERN.match(str(frames[0][0]["traceparent"]))
     assert match

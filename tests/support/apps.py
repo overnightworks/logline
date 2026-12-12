@@ -19,7 +19,6 @@ from logline import (
     set_client_ip,
     set_route,
     set_sub,
-    unit_trace,
 )
 from tests.support.span_routes import add_span_routes
 from tests.support.step_routes import add_step_routes
@@ -113,7 +112,6 @@ def build_app(
     add_step_routes(app)
     add_span_routes(app)
     _add_websocket_route(app)
-    _add_turn_route(app)
     return app
 
 
@@ -421,32 +419,3 @@ def _add_websocket_failure_and_context_routes(app: FastAPI) -> None:
         context.attach(trace.set_span_in_context(leaked_span))
         await websocket.accept()
         await websocket.close()
-
-
-def _add_turn_route(app: FastAPI) -> None:
-    """A socket that answers each JSON message `{"traceparent": str | null, "failure": str | null,
-    "logger": str}`.
-
-    Each message is a turn that logs to the named logger and sends one frame from inside its trace
-    and one from after it. A turn with a `failure` raises `RuntimeError(failure)` from inside its
-    trace; the frame from after it says whether the exception the host caught is the one raised.
-    """
-
-    @app.websocket("/turns")
-    async def socket(websocket: WebSocket) -> None:
-        _log_inside_the_session()
-        await websocket.accept()
-        async for message in websocket.iter_json():
-            logger = structlog.get_logger(message["logger"])
-            failure = RuntimeError(message["failure"]) if message["failure"] is not None else None
-            answer: dict[str, str | bool | None] = {"raised": None, "same": None}
-            try:
-                with unit_trace(message["traceparent"]):
-                    logger.info("inside the turn")
-                    await websocket.send_json({"traceparent": current_traceparent()})
-                    if failure is not None:
-                        raise failure
-            except RuntimeError as caught:
-                answer = {"raised": str(caught), "same": caught is failure}
-            logger.info("after the turn")
-            await websocket.send_json({"traceparent": current_traceparent(), **answer})
