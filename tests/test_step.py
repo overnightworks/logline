@@ -7,7 +7,7 @@ from operator import methodcaller
 
 import pytest
 
-from logline.step import Outcome, StepTimer
+from logline.step import FailedRuns, Outcome, StepTimer
 
 _LOGGER = "scenario.steps"
 _EVENT = "gateway_call.ended"
@@ -629,3 +629,79 @@ def test_a_step_given_a_start_in_the_future_raises_and_writes_no_line(
         _timer(started_at=clock.now + _EARLIER_START_SECONDS)
 
     assert step_records.records == []
+
+
+def _run_of_a_repeating_background_job(failed_runs: FailedRuns, *, fails: bool) -> None:
+    step = _timer()
+    if fails:
+        if failed_runs.fail(step, "store_unavailable"):
+            step.end()
+    elif failed_runs.recover(step):
+        step.end()
+
+
+def test_a_failing_repeating_run_writes_its_first_failure_as_a_warning_with_its_reason(
+    step_records: pytest.LogCaptureFixture,
+) -> None:
+    failed_runs = FailedRuns()
+
+    _run_of_a_repeating_background_job(failed_runs, fails=True)
+
+    record = _only_line(step_records)
+    line = vars(record)
+    assert record.levelno == logging.WARNING
+    assert (line["outcome"], line["reason"]) == (Outcome.FAILED.value, "store_unavailable")
+    assert "failed_run_count" not in line
+    assert failed_runs.failing
+
+
+def test_the_runs_after_the_first_failure_of_a_streak_write_no_line(
+    step_records: pytest.LogCaptureFixture,
+) -> None:
+    failed_runs = FailedRuns()
+    _run_of_a_repeating_background_job(failed_runs, fails=True)
+    step_records.clear()
+
+    _run_of_a_repeating_background_job(failed_runs, fails=True)
+    _run_of_a_repeating_background_job(failed_runs, fails=True)
+
+    assert step_records.records == []
+
+
+def test_the_recovery_writes_an_info_line_counting_the_failed_runs_of_the_streak(
+    step_records: pytest.LogCaptureFixture,
+) -> None:
+    failed_runs = FailedRuns()
+    for _ in range(3):
+        _run_of_a_repeating_background_job(failed_runs, fails=True)
+    step_records.clear()
+
+    _run_of_a_repeating_background_job(failed_runs, fails=False)
+
+    record = _only_line(step_records)
+    assert record.levelno == logging.INFO
+    assert vars(record)["failed_run_count"] == 3
+    assert not failed_runs.failing
+
+
+def test_a_run_that_never_failed_writes_no_line_and_carries_no_count(
+    step_records: pytest.LogCaptureFixture,
+) -> None:
+    failed_runs = FailedRuns()
+    step = _timer()
+
+    assert not failed_runs.recover(step)
+    step.end()
+
+    assert "failed_run_count" not in vars(_only_line(step_records))
+
+
+def test_a_second_streak_counts_from_one_again(
+    step_records: pytest.LogCaptureFixture,
+) -> None:
+    failed_runs = FailedRuns()
+    for fails in (True, True, False, True, False):
+        _run_of_a_repeating_background_job(failed_runs, fails=fails)
+
+    counts = [vars(record).get("failed_run_count") for record in step_records.records]
+    assert counts == [None, 2, None, 1]

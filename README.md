@@ -589,7 +589,7 @@ The rules for what a covered host logs and how. What a line never carries is [Ne
 | Step inside a unit (each outbound call to another process, each wait or compute stage the caller waits on), one line at its end | info; warning when it failed and the unit went on; error when the unit failed with it |
 | State change of a domain object | info |
 | Refusal, with `reason` | info |
-| Background run | info; a run that found no work writes no line, a run with work writes one line with its counts, a failing repeating run writes its first failure (warning) and its recovery (info) with `failed_run_count` |
+| Background run | info; a run that found no work writes no line, a run with work writes one line with its counts, a failing repeating run writes its first failure (warning, with its `reason`) and its recovery (info); `failed_run_count` stands on the recovery only and counts the failed runs of the streak, and the runs between write no line (`FailedRuns` keeps the count) |
 | Process start, ready and stop | info |
 | Error, once, where the exception stops | error |
 
@@ -736,6 +736,28 @@ async def ask_model(client, request):
   the refusal's `reason`.
 - Any other `BaseException` (`asyncio.CancelledError`, `GeneratorExit`) makes it `cancelled` without
   `error_type`, and propagates.
+- `FailedRuns` keeps the failed runs of one repeating background run and writes no line; the host's `StepTimer` does.
+  `fail(step, reason)` counts a failed run and returns `True` only for the first of its streak, which it marks on
+  `step` as failed with `reason` and handled, so the line is a warning; for the runs after it write no line.
+  `recover(step)` returns `True` only after a streak and adds `failed_run_count`, the streak's length, to `step`;
+  `failing` says whether a streak is open:
+
+  ```python
+  failed_runs = FailedRuns()
+
+
+  async def run_once(repeat):
+      step = StepTimer("sync.ended", _LOGGER, source_id=repeat.source_id)
+      try:
+          await repeat.work()
+      except SyncError as error:
+          if failed_runs.fail(step, error.reason):
+              step.end()
+          return
+      if failed_runs.recover(step):
+          step.end()
+  ```
+
 - `step.add(**fields)` sets more fields before the line is written, such as a count known only at the end. It
   follows the construction rules: a name of a `logging.LogRecord` attribute raises `ValueError`, which inside a
   block fails that block like any other `Exception`; a timer key is dropped, and a later value for the same key,

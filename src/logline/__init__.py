@@ -10,7 +10,7 @@ from logline.request import (
     set_route,
     set_sub,
 )
-from logline.step import Outcome, StepTimer
+from logline.step import FailedRuns, Outcome, StepTimer
 from logline.trace import current_traceparent, outgoing_headers, unit_trace
 
 __version__ = "1.19.1"
@@ -18,6 +18,7 @@ __version__ = "1.19.1"
 __all__ = [
     "REQUEST_EVENT",
     "WEBSOCKET_EVENT",
+    "FailedRuns",
     "Outcome",
     "RequestLine",
     "RequestLineMiddleware",
