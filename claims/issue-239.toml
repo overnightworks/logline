@@ -1,0 +1,8 @@
+claim_id = "53121a01693b4adc8ee927c4c6ca64bf"
+agent = "Claude 5540e870-b824-4f76-ad65-ee5234e662b7"
+role = "builder"
+base = "1320462a696807150f7206ca0c4b931090054000"
+branch = "claude/issue-239-pure-steptimer-rows-are-unit-tests-not-s"
+scope = ["tests"]
+opened_commit = "8a3036806a0215235e2b6395945f181f5d600386"
+whole_reason = "One test-only move between the step test modules and their support routes, all under tests."
