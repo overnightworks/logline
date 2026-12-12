@@ -54,7 +54,7 @@ def _logged_step() -> None:
     _sync_step(failure=None)
 
 
-async def _generator_of_a_step() -> AsyncGenerator[int]:
+async def generator_of_a_step() -> AsyncGenerator[int]:
     async with _step():
         yield 1
         yield 2
@@ -138,14 +138,14 @@ def _add_step_lifetime_routes(app: FastAPI) -> None:
 
     @app.get("/step/generator-closed")
     async def step_generator_closed() -> _Answer:
-        generator = _generator_of_a_step()
+        generator = generator_of_a_step()
         await anext(generator)
         await generator.aclose()
         return {"caught": None}
 
     @app.get("/step/generator-finished")
     async def step_generator_finished() -> _Answer:
-        async with contextlib.aclosing(_generator_of_a_step()) as generator:
+        async with contextlib.aclosing(generator_of_a_step()) as generator:
             async for _ in generator:
                 pass
         return {"caught": None}

@@ -517,9 +517,10 @@ def test_a_step_writes_exactly_one_line_with_its_outcome_and_level(
 )
 def test_a_steps_exception_leaves_the_block_as_the_same_object(calls: list[_Call]) -> None:
     failure = ValueError(_FAILURE_MESSAGE)
+    timer = _timer()
 
     with pytest.raises(ValueError) as left:
-        _run(_timer(), calls, _Ending.RAISING_BLOCK, failure)
+        _run(timer, calls, _Ending.RAISING_BLOCK, failure)
 
     assert left.value is failure
 

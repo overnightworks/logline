@@ -7,7 +7,7 @@ import httpx
 from fastapi import FastAPI, Request, WebSocket
 
 from logline import StepTimer, current_traceparent, outgoing_headers, unit_trace
-from tests.support.step_routes import STEP_EVENT, STEP_LOGGER
+from tests.support.step_routes import STEP_EVENT, STEP_LOGGER, generator_of_a_step
 
 CALLEE_PATH = "/span/callee"
 TURNS_PATH = "/span/turns"
@@ -15,12 +15,6 @@ TURNS_PATH = "/span/turns"
 
 def _step(position: str | None = None) -> StepTimer:
     return StepTimer(STEP_EVENT, logging.getLogger(STEP_LOGGER), position=position)
-
-
-async def _generator_of_a_step() -> AsyncGenerator[int]:
-    async with _step():
-        yield 1
-        yield 2
 
 
 @asynccontextmanager
@@ -94,7 +88,7 @@ def _add_generator_routes(app: FastAPI) -> None:
 
     @app.get("/span/generator-dropped")
     async def generator_dropped() -> dict[str, str | None]:
-        generator = _generator_of_a_step()
+        generator = generator_of_a_step()
         await anext(generator)
         del generator
         await asyncio.sleep(0)
