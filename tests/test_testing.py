@@ -442,3 +442,14 @@ def test_assert_no_secret_checks_prefix_and_fails_without_echoing_secret() -> No
 
     empty = LogStream('{"event": "clean"}\n')
     empty.assert_no_secret(secret)
+
+
+def test_assert_no_secret_finds_a_non_ascii_secret_that_the_line_escapes() -> None:
+    secret = "pässwört"
+    with captured("secrets") as logs:
+        structlog.get_logger("app.core").info("leak.logged", detail=secret)
+
+    assert secret not in logs.text()
+    with pytest.raises(AssertionError):
+        logs.assert_no_secret(secret)
+    logs.assert_no_secret("pässwort")
