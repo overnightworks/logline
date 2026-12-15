@@ -253,6 +253,21 @@ def test_a_wrapper_put_on_a_patched_method_after_configure_survives_the_block(
     assert (len(wrapped_calls), TRACEPARENT in echo.last) == (1, False)
 
 
+def test_a_host_configuring_logging_itself_writes_its_lines_into_a_log_stream() -> None:
+    def configure_logging(service: str) -> None:
+        configure(service)
+        logging.getLogger().handlers[0].addFilter(lambda record: record.getMessage() != "hidden")
+
+    logs = LogStream()
+    with configured("restored"), contextlib.redirect_stdout(logs):
+        configure_logging("host")
+        logging.getLogger("some_library").warning("shown")
+        logging.getLogger("some_library").warning("hidden")
+
+    (line,) = logs.all()
+    assert (line["service"], line["event"]) == ("host", "shown")
+
+
 def test_testing_module_imports_no_test_framework() -> None:
     assert testing_module.__file__ is not None
     module = Path(testing_module.__file__).read_text(encoding="utf-8")
