@@ -324,51 +324,59 @@ def test_parse_lines_non_strict_filters_mixed_output_and_still_rejects_broken_js
         parse_lines('plain line\n{"broken": \n', strict=False)
 
 
-def test_a_non_strict_stream_selects_events_from_mixed_output_and_a_strict_one_raises() -> None:
-    mixed = (
+@pytest.fixture
+def mixed_output() -> str:
+    return (
         "starting up\n"
         '{"event": "app.started", "logger": "app"}\n'
         "Traceback (most recent call last):\n"
         '{"event": "app.started", "logger": "other"}\n'
     )
-    assert LogStream(mixed, strict=False).events("app.started", logger="app") == [
+
+
+def test_a_non_strict_stream_selects_events_from_mixed_output_and_a_strict_one_raises(
+    mixed_output: str,
+) -> None:
+    assert LogStream(mixed_output, strict=False).events("app.started", logger="app") == [
         {"event": "app.started", "logger": "app"}
     ]
     with pytest.raises(ValueError):
-        LogStream(mixed).events("app.started")
+        LogStream(mixed_output).events("app.started")
 
 
-def _query_all(stream: LogStream) -> None:
-    stream.all()
+def _query_all(stream: LogStream) -> object:
+    return stream.all()
 
 
-def _query_of_logger(stream: LogStream) -> None:
-    stream.of_logger("app")
+def _query_of_logger(stream: LogStream) -> object:
+    return stream.of_logger("app")
 
 
-def _query_assert_no_secret(stream: LogStream) -> None:
-    stream.assert_no_secret("absent")
+def _query_assert_no_secret(stream: LogStream) -> object:
+    return stream.assert_no_secret("absent")
 
 
 @pytest.mark.parametrize(
-    "query",
+    ("query", "expected"),
     [
-        pytest.param(_query_all, id="all"),
-        pytest.param(_query_of_logger, id="of_logger"),
-        pytest.param(_query_assert_no_secret, id="assert_no_secret"),
+        pytest.param(
+            _query_all,
+            [
+                {"event": "app.started", "logger": "app"},
+                {"event": "app.started", "logger": "other"},
+            ],
+            id="all",
+        ),
+        pytest.param(_query_of_logger, [{"event": "app.started", "logger": "app"}], id="of_logger"),
+        pytest.param(_query_assert_no_secret, None, id="assert_no_secret"),
     ],
 )
 def test_a_non_strict_stream_skips_non_json_lines_in_every_parsing_query_and_a_strict_one_raises(
-    query: Callable[[LogStream], None],
+    query: Callable[[LogStream], object], expected: object, mixed_output: str
 ) -> None:
-    mixed = (
-        "starting up\n"
-        '{"event": "app.started", "logger": "app"}\n'
-        "Traceback (most recent call last):\n"
-    )
-    query(LogStream(mixed, strict=False))
+    assert query(LogStream(mixed_output, strict=False)) == expected
     with pytest.raises(ValueError):
-        query(LogStream(mixed))
+        query(LogStream(mixed_output))
 
 
 def test_captured_records_lines_without_touching_stdout_and_restores_state(
