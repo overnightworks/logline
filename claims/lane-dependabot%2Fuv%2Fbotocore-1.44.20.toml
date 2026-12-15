@@ -1,7 +1,0 @@
-claim_id = "3f1e4380c5124128b11ffa4d90a96a4f"
-agent = "Claude d87e8e06-9809-4dd9-bcf4-c420593e33c2"
-role = "builder"
-base = "71560ad8a00d4aebfcacc4ea463ad3e22fefeedd"
-branch = "dependabot/uv/botocore-1.44.20"
-scope = ["uv.lock"]
-opened_commit = "29b20801dd6ba48298d1fc8d0eecdadc22e7e9a9"
