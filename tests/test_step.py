@@ -684,7 +684,7 @@ def test_the_recovery_writes_an_info_line_counting_the_failed_runs_of_the_streak
     assert not failed_runs.failing
 
 
-def test_a_run_that_never_failed_writes_no_line_and_carries_no_count(
+def test_a_run_that_never_failed_carries_no_failed_run_count(
     step_records: pytest.LogCaptureFixture,
 ) -> None:
     failed_runs = FailedRuns()
