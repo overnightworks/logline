@@ -28,8 +28,8 @@ that module's `__all__` lists it. Every other module listed below is internal an
 Module owners in `logline`:
 
 - `configuration` owns `configure`: the root JSON handler on stdout, the root level from `LOG_LEVEL`, the
-  `logline.request` level pin, the capped library loggers' levels (HTTP clients, `mcp`, `botocore` and
-  `sqlalchemy.dialects.postgresql` at WARNING, `piper` and `piper_tts` at ERROR), the routing of uvicorn's loggers and the
+  `logline.request` level pin, the capped library loggers' levels (`CAPPED_LOGGER_LEVELS`, listed in the README's
+  Never logged), the routing of uvicorn's loggers and the
   installing of the `process_failures` hooks, OpenTelemetry's global propagator (see Constraints and reasons), the
   `outgoing_trace` carriers and the `asyncio_records` wrap and filter. It also owns `restoring_configuration`, the one
   `finally` that gives back all of that: each module that changes process-global state owns the record of it
@@ -171,9 +171,8 @@ what it is told.
 paths and query strings stay out of every line logline writes or routes. At `LOG_LEVEL=debug`, other libraries'
 DEBUG records pass as those libraries write them; some carry paths, query strings, header values or frames,
 and logline neither masks nor caps them (see the [vision](VISION.md)). The mechanisms are the route template
-instead of the path, text tracebacks without local variables, the HTTP client, `mcp`, `botocore` and
-`sqlalchemy.dialects.postgresql` loggers at WARNING, `piper` and `piper_tts` at ERROR (it writes spoken text at DEBUG and WARNING) and the
-filter on uvicorn's WebSocket lines and DEBUG records, which carry websockets' request headers and frames. An exception
+instead of the path, text tracebacks without local variables, the capped library loggers (`CAPPED_LOGGER_LEVELS`, listed in the
+README's Never logged) and the filter on uvicorn's WebSocket lines and DEBUG records, which carry websockets' request headers and frames. An exception
 message is logged as written: the log shows what happened, and a secret in a message is the app's defect.
 
 **Proof strategy.** Runtime behaviour is proven through a real FastAPI app driven through the middleware
