@@ -67,9 +67,13 @@ class LogStream:
         with self._condition:
             return "".join(self._chunks)
 
-    def all(self) -> list[LogLine]:
-        """Return every captured JSON log line, in the order written."""
-        return parse_lines(self.text())
+    def all(self, *, logger_prefix: str = "") -> list[LogLine]:
+        """Return every captured JSON log line, in the order written, under `logger_prefix`."""
+        return [
+            line
+            for line in parse_lines(self.text())
+            if str(line.get("logger", "")).startswith(logger_prefix)
+        ]
 
     def events(self, event: str, *, logger: str | None = None) -> list[LogLine]:
         """Return captured lines for `event`, optionally restricted to one `logger`."""
@@ -134,9 +138,7 @@ class LogStream:
     def assert_no_secret(self, secret: str, *, logger_prefix: str = "") -> None:
         """Raise `AssertionError` if any line under `logger_prefix` contains `secret`."""
         leaked = [
-            line
-            for line in self.all()
-            if str(line.get("logger", "")).startswith(logger_prefix) and secret in json.dumps(line)
+            line for line in self.all(logger_prefix=logger_prefix) if secret in json.dumps(line)
         ]
         if leaked:
             offenders = [(line.get("logger"), line.get("event")) for line in leaked]

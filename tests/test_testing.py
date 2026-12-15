@@ -415,6 +415,17 @@ def test_await_for_returns_immediately_wakes_from_thread_and_times_out() -> None
     asyncio.run(exercise())
 
 
+def test_all_with_logger_prefix_keeps_only_lines_of_loggers_under_it() -> None:
+    with captured("prefix") as logs:
+        structlog.get_logger("app.core").info("core.logged")
+        structlog.get_logger("other.lib").info("other.logged")
+        structlog.get_logger("app.web").info("web.logged")
+
+    under_prefix = logs.all(logger_prefix="app.")
+    assert [line["event"] for line in under_prefix] == ["core.logged", "web.logged"]
+    assert len(logs.all()) == 3
+
+
 def test_assert_no_secret_checks_prefix_and_fails_without_echoing_secret() -> None:
     secret = "s3cr3t-token-9988"
     with captured("secrets") as logs:
