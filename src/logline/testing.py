@@ -41,9 +41,14 @@ def parse_lines(text: str, *, strict: bool = True) -> list[LogLine]:
 
 
 class LogStream:
-    """Thread-safe capture and query view over newline-delimited JSON log lines."""
+    """Thread-safe capture and query view over newline-delimited JSON log lines.
 
-    def __init__(self, initial: str = "") -> None:
+    `strict=False` makes every query skip non-JSON lines as `parse_lines` does, for process
+    output that mixes log lines with other text.
+    """
+
+    def __init__(self, initial: str = "", *, strict: bool = True) -> None:
+        self._strict = strict
         self._condition = threading.Condition()
         self._chunks: list[str] = [initial]
         self._waiters: set[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = set()
@@ -63,7 +68,7 @@ class LogStream:
     def _events_unlocked(self, event: str, *, logger: str | None) -> list[LogLine]:
         return [
             line
-            for line in parse_lines("".join(self._chunks))
+            for line in parse_lines("".join(self._chunks), strict=self._strict)
             if line.get("event") == event and (logger is None or line.get("logger") == logger)
         ]
 
@@ -76,7 +81,7 @@ class LogStream:
         """Return every captured JSON log line, in the order written, under `logger_prefix`."""
         return [
             line
-            for line in parse_lines(self.text())
+            for line in parse_lines(self.text(), strict=self._strict)
             if str(line.get("logger", "")).startswith(logger_prefix)
         ]
 

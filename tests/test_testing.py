@@ -324,6 +324,20 @@ def test_parse_lines_non_strict_filters_mixed_output_and_still_rejects_broken_js
         parse_lines('plain line\n{"broken": \n', strict=False)
 
 
+def test_a_non_strict_stream_selects_events_from_mixed_output_and_a_strict_one_raises() -> None:
+    mixed = (
+        "starting up\n"
+        '{"event": "app.started", "logger": "app"}\n'
+        "Traceback (most recent call last):\n"
+        '{"event": "app.started", "logger": "other"}\n'
+    )
+    assert LogStream(mixed, strict=False).events("app.started", logger="app") == [
+        {"event": "app.started", "logger": "app"}
+    ]
+    with pytest.raises(ValueError):
+        LogStream(mixed).events("app.started")
+
+
 def test_captured_records_lines_without_touching_stdout_and_restores_state(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
