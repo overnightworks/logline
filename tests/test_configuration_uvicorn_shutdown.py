@@ -6,13 +6,12 @@ from websockets.asyncio.client import connect
 
 from logline import configure
 from logline.standard import BASE_KEYS
-from tests.support.loggers import CapturedLogs
+from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.raw_app import HELD_PATH, HELD_SOCKET_PATH, RawApp
 from tests.support.serving import HTTP_IMPLEMENTATIONS, WrittenEvents, serve_with_server
 
 pytestmark = pytest.mark.integration
 
-_UVICORN_LOGGER = "uvicorn.error"
 _WAITING = "server_shutdown.waiting"
 
 
@@ -40,7 +39,7 @@ def _stop_with_work_left(
     )
 
     async def exercise(base_url: str, server: uvicorn.Server) -> None:
-        with WrittenEvents(_UVICORN_LOGGER) as written:
+        with WrittenEvents(UVICORN_ERROR_LOGGER) as written:
             try:
                 await _hold_and_stop(server, app, written, base_url, open_websocket)
             finally:
@@ -77,7 +76,7 @@ def test_a_graceful_stop_with_an_open_websocket_and_a_background_task_logs_only_
 
     _stop_with_work_left(http, open_websocket=True, timeout_graceful_shutdown=None)
 
-    lines = captured_logs().of_logger(_UVICORN_LOGGER)
+    lines = captured_logs().of_logger(UVICORN_ERROR_LOGGER)
     assert [(line["level"], line["event"]) for line in lines if line["event"] == _WAITING] == [
         ("info", _WAITING),
         ("info", _WAITING),
@@ -105,7 +104,7 @@ def test_a_stop_that_outlasts_the_graceful_timeout_logs_the_cancelled_task_count
 
     (line,) = [
         line
-        for line in captured_logs().of_logger(_UVICORN_LOGGER)
+        for line in captured_logs().of_logger(UVICORN_ERROR_LOGGER)
         if line["event"] == "server_shutdown.timed_out"
     ]
     assert line["level"] == "error"

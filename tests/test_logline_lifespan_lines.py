@@ -14,13 +14,12 @@ from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
 from logline.testing import LogStream
 from tests.support.apps import build_app
-from tests.support.loggers import CapturedLogs
+from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.serving import send_a_malformed_websocket_upgrade, serve
 
 pytestmark = pytest.mark.integration
 
 _FAILURE_MESSAGE = "lifespan failure message"
-_UVICORN_LOGGER = "uvicorn.error"
 
 type App = Callable[[Scope, Receive, Send], Awaitable[None]]
 
@@ -121,7 +120,7 @@ def test_a_failed_lifespan_phase_is_one_error_line_with_its_traceback(
     assert failed["error_type"] == "RuntimeError"
     assert str(failed["exception"]).startswith("Traceback (most recent call last):")
     assert failed.keys() <= {*BASE_KEYS, "error_type", "exception"}
-    assert _FAILURE_MESSAGE not in json.dumps(logs.of_logger(_UVICORN_LOGGER))
+    assert _FAILURE_MESSAGE not in json.dumps(logs.of_logger(UVICORN_ERROR_LOGGER))
 
 
 def test_a_failure_reported_outside_an_exception_has_neither_error_type_nor_traceback(
@@ -135,7 +134,7 @@ def test_a_failure_reported_outside_an_exception_has_neither_error_type_nor_trac
     (failed,) = logs.of_logger(LIFESPAN_LOGGER_NAME)
     assert failed["event"] == "app_startup.failed"
     assert failed.keys() == BASE_KEYS
-    assert _FAILURE_MESSAGE not in json.dumps(logs.of_logger(_UVICORN_LOGGER))
+    assert _FAILURE_MESSAGE not in json.dumps(logs.of_logger(UVICORN_ERROR_LOGGER))
 
 
 def test_an_exception_before_startup_was_received_writes_no_lifespan_line(
@@ -157,9 +156,9 @@ def test_an_exception_before_startup_was_received_writes_no_lifespan_line(
             id=LIFESPAN_LOGGER_NAME,
         ),
         pytest.param(
-            _UVICORN_LOGGER,
+            UVICORN_ERROR_LOGGER,
             lambda: send_a_malformed_websocket_upgrade("websockets-sansio"),
-            id=_UVICORN_LOGGER,
+            id=UVICORN_ERROR_LOGGER,
         ),
     ],
 )
