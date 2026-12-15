@@ -1,7 +1,0 @@
-claim_id = "ec69424fd5f14bf5939d3af36669603f"
-agent = "Claude d87e8e06-9809-4dd9-bcf4-c420593e33c2"
-role = "builder"
-base = "a5bfee14c51f28e92c3fbb34cc8b668340cbcec7"
-branch = "dependabot/uv/boto3-1.44.20"
-scope = ["uv.lock"]
-opened_commit = "e02a821b740b501ccc79e675bd3916cddd5cd805"
