@@ -15,7 +15,7 @@ from tests.support.loggers import CapturedLogs
 from tests.support.outgoing_clients import inside_a_request
 from tests.support.standard import outside_the_traceback
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
 _REPOSITORY = Path(__file__).parents[1]
 

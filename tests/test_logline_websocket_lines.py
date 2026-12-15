@@ -34,7 +34,7 @@ from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs, session_li
 from tests.support.serving import serve
 from tests.support.standard import assert_carried_only_under_person_fields
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
 _CLIENT_CLOSE_CODE = 4001
 

@@ -26,7 +26,7 @@ from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs, session_li
 from tests.support.propagators import SPAN_HEADER, SingleHeaderPropagator
 from tests.support.serving import WEBSOCKET_IMPLEMENTATIONS, play_turns, serve, turn
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
 _INCOMING_TRACESTATE = "vendor=opaque,other=value"
 

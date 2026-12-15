@@ -22,7 +22,7 @@ from tests.support.threaded_host import (
     serve_threaded_requests,
 )
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
 
 @pytest.mark.parametrize(

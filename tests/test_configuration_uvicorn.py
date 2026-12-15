@@ -14,7 +14,7 @@ from tests.support.apps import WEBSOCKET_GREETING, build_app
 from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.serving import serve
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
 _WEBSOCKET_QUERY_SECRET = "websocket-query-secret"
 _WEBSOCKET_COOKIE_SECRET = "websocket-cookie-secret"

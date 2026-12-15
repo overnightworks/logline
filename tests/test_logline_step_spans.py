@@ -28,7 +28,7 @@ from tests.support.step_routes import (
     STEP_LOGGER,
 )
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
 _HEX_SPAN_ID = re.compile(r"[0-9a-f]{16}")
 _OPENTELEMETRY_CONTEXT_LOGGER = "opentelemetry.context"

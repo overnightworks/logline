@@ -59,7 +59,7 @@ _A_WORKER_VARIABLE = contextvars.ContextVar("a_worker_variable", default="not se
 
 
 @pytest.fixture(autouse=True)
-def configured_host() -> None:
+def configured_host(isolated_logging: None) -> None:
     configure("outgoing-service")
 
 
