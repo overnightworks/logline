@@ -137,8 +137,11 @@ class LogStream:
 
     def assert_no_secret(self, secret: str, *, logger_prefix: str = "") -> None:
         """Raise `AssertionError` if any line under `logger_prefix` contains `secret`."""
+        escaped_secret = json.dumps(secret)[1:-1]
         leaked = [
-            line for line in self.all(logger_prefix=logger_prefix) if secret in json.dumps(line)
+            line
+            for line in self.all(logger_prefix=logger_prefix)
+            if escaped_secret in json.dumps(line)
         ]
         if leaked:
             offenders = [(line.get("logger"), line.get("event")) for line in leaked]

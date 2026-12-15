@@ -442,3 +442,22 @@ def test_assert_no_secret_checks_prefix_and_fails_without_echoing_secret() -> No
 
     empty = LogStream('{"event": "clean"}\n')
     empty.assert_no_secret(secret)
+
+
+@pytest.mark.parametrize(
+    ("secret", "near_miss"),
+    [
+        pytest.param("pässwört", "pässwort", id="non-ascii"),
+        pytest.param('pa"ss', "pa'ss", id="double-quote"),
+        pytest.param("pa\\ss", "pa/ss", id="backslash"),
+        pytest.param("pa\tss", "pa ss", id="control-character"),
+    ],
+)
+def test_assert_no_secret_finds_a_secret_that_the_line_escapes(secret: str, near_miss: str) -> None:
+    with captured("secrets") as logs:
+        structlog.get_logger("app.core").info("leak.logged", detail=secret)
+
+    assert secret not in logs.text()
+    with pytest.raises(AssertionError):
+        logs.assert_no_secret(secret)
+    logs.assert_no_secret(near_miss)
