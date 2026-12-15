@@ -338,16 +338,28 @@ def test_a_non_strict_stream_selects_events_from_mixed_output_and_a_strict_one_r
         LogStream(mixed).events("app.started")
 
 
+def _query_all(stream: LogStream) -> None:
+    stream.all()
+
+
+def _query_of_logger(stream: LogStream) -> None:
+    stream.of_logger("app")
+
+
+def _query_assert_no_secret(stream: LogStream) -> None:
+    stream.assert_no_secret("absent")
+
+
 @pytest.mark.parametrize(
     "query",
     [
-        pytest.param(lambda stream: stream.all(), id="all"),
-        pytest.param(lambda stream: stream.of_logger("app"), id="of_logger"),
-        pytest.param(lambda stream: stream.assert_no_secret("absent"), id="assert_no_secret"),
+        pytest.param(_query_all, id="all"),
+        pytest.param(_query_of_logger, id="of_logger"),
+        pytest.param(_query_assert_no_secret, id="assert_no_secret"),
     ],
 )
 def test_a_non_strict_stream_skips_non_json_lines_in_every_parsing_query_and_a_strict_one_raises(
-    query: Callable[[LogStream], object],
+    query: Callable[[LogStream], None],
 ) -> None:
     mixed = (
         "starting up\n"
