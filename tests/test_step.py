@@ -403,16 +403,16 @@ def test_a_step_writes_exactly_one_line_with_its_outcome_and_level(
 
 
 _FIRST_ENDERS = [
-    pytest.param(_end, _INFO, Outcome.OK, {}, id="end"),
-    pytest.param(_end_cancelled, _INFO, Outcome.CANCELLED, {}, id="end-cancelled"),
-    pytest.param(_end_failed, _ERROR, Outcome.FAILED, _FAILED_BY_EXCEPTION, id="end-failed"),
+    pytest.param(_end, _INFO, Outcome.OK, {}, id="first-end"),
+    pytest.param(_end_cancelled, _INFO, Outcome.CANCELLED, {}, id="first-end-cancelled"),
+    pytest.param(_end_failed, _ERROR, Outcome.FAILED, _FAILED_BY_EXCEPTION, id="first-end-failed"),
 ]
 _LATER_ENDINGS = [
-    pytest.param([_end], _Ending.NO_BLOCK, id="end"),
-    pytest.param([_end_cancelled], _Ending.NO_BLOCK, id="end-cancelled"),
-    pytest.param([_end_failed], _Ending.NO_BLOCK, id="end-failed"),
-    pytest.param([], _Ending.BLOCK, id="block-exit"),
-    pytest.param([], _Ending.RAISING_BLOCK, id="raising-exit"),
+    pytest.param([_end], _Ending.NO_BLOCK, id="then-end"),
+    pytest.param([_end_cancelled], _Ending.NO_BLOCK, id="then-end-cancelled"),
+    pytest.param([_end_failed], _Ending.NO_BLOCK, id="then-end-failed"),
+    pytest.param([], _Ending.BLOCK, id="then-block-exit"),
+    pytest.param([], _Ending.RAISING_BLOCK, id="then-raising-exit"),
 ]
 
 
@@ -430,8 +430,9 @@ def test_a_step_ended_once_writes_no_second_line_for_a_later_ending(
     with _expected_to_raise(ending):
         _run(_timer(), [first, *later_calls], ending, ValueError(_FAILURE_MESSAGE))
 
-    line = vars(_only_line(step_records))
-    assert (_only_line(step_records).levelno, line["outcome"]) == (level, outcome.value)
+    record = _only_line(step_records)
+    line = vars(record)
+    assert (record.levelno, line["outcome"]) == (level, outcome.value)
     assert {key: line[key] for key in extra} == extra
     assert ("error_type" in line) == ("error_type" in extra)
 
