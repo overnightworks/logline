@@ -17,7 +17,7 @@ from tests.support.apps import build_app
 from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.serving import send_a_malformed_websocket_upgrade, serve
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
 _FAILURE_MESSAGE = "lifespan failure message"
 

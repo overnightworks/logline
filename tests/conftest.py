@@ -23,9 +23,9 @@ a_new_logger = loggers.a_new_logger
 echo = importlib.import_module("tests.support.outgoing_clients").echo
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def isolated_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Give each test the logging and propagator as they were, and no logline environment."""
+    """Give a configuring test its logging and propagator as they were, no logline environment."""
     monkeypatch.delenv("LOG_LEVEL", raising=False)
     monkeypatch.delenv("SERVICE_VERSION", raising=False)
     monkeypatch.delenv("OTEL_PROPAGATORS", raising=False)
@@ -43,7 +43,9 @@ def captured_logs(capsys: pytest.CaptureFixture[str]) -> CapturedLogs:
 
 
 @pytest.fixture
-def host_with_otel_propagators_none(monkeypatch: pytest.MonkeyPatch) -> None:
+def host_with_otel_propagators_none(
+    monkeypatch: pytest.MonkeyPatch, isolated_logging: None
+) -> None:
     """Give the test the environment and propagator of a host that set `OTEL_PROPAGATORS=none`."""
     monkeypatch.setenv("OTEL_PROPAGATORS", "none")
     set_global_textmap(CompositePropagator([]))

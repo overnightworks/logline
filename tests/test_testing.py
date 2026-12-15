@@ -29,7 +29,7 @@ from tests.support.incoming_trace import INCOMING_TRACE_ID
 from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs, logger_settings
 from tests.support.outgoing_clients import CLIENTS, TRACEPARENT, EchoServer, inside_a_request
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
 
 @dataclass(frozen=True)

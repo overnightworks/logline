@@ -15,7 +15,7 @@ from tests.support.step_routes import (
     STEP_LOGGER,
 )
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
 _INFO, _ERROR = "info", "error"
 
