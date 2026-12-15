@@ -338,6 +338,27 @@ def test_a_non_strict_stream_selects_events_from_mixed_output_and_a_strict_one_r
         LogStream(mixed).events("app.started")
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param(lambda stream: stream.all(), id="all"),
+        pytest.param(lambda stream: stream.of_logger("app"), id="of_logger"),
+        pytest.param(lambda stream: stream.assert_no_secret("absent"), id="assert_no_secret"),
+    ],
+)
+def test_a_non_strict_stream_skips_non_json_lines_in_every_parsing_query_and_a_strict_one_raises(
+    query: Callable[[LogStream], object],
+) -> None:
+    mixed = (
+        "starting up\n"
+        '{"event": "app.started", "logger": "app"}\n'
+        "Traceback (most recent call last):\n"
+    )
+    query(LogStream(mixed, strict=False))
+    with pytest.raises(ValueError):
+        query(LogStream(mixed))
+
+
 def test_captured_records_lines_without_touching_stdout_and_restores_state(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
