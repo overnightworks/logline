@@ -34,7 +34,7 @@ from tests.support.apps import (
     UNAVAILABLE_PATH,
     build_app,
 )
-from tests.support.loggers import CapturedLogs
+from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.serving import Call, get, serve_requests
 from tests.support.standard import assert_carried_only_under_person_fields
 
@@ -127,7 +127,9 @@ def test_a_request_whose_endpoint_raised_logs_500_and_a_traceback_without_its_lo
     (line,) = lines.request_lines()
     assert line["route"] == "/boom"
     assert line["status"] == 500
-    (failure,) = [line for line in lines.of_logger("uvicorn.error") if line["level"] == "error"]
+    (failure,) = [
+        line for line in lines.of_logger(UVICORN_ERROR_LOGGER) if line["level"] == "error"
+    ]
     assert "RuntimeError: boom after reading 17 characters" in str(failure["exception"])
     assert "secret-in-a-local" not in output
 
@@ -160,7 +162,9 @@ def test_an_endpoint_raising_from_a_cause_logs_both_types_and_messages_in_one_te
 
     (line,) = lines.request_lines()
     assert line["status"] == 500
-    (failure,) = [line for line in lines.of_logger("uvicorn.error") if line["level"] == "error"]
+    (failure,) = [
+        line for line in lines.of_logger(UVICORN_ERROR_LOGGER) if line["level"] == "error"
+    ]
     text = str(failure["exception"])
     assert f"KeyError: {CHAIN_CAUSE_MESSAGE!r}" in text
     assert f"ValueError: {CHAIN_MESSAGE}" in text
@@ -172,7 +176,9 @@ def test_an_endpoint_raising_an_exception_group_logs_every_member(
 ) -> None:
     _, lines = serve_requests(capsys, [get("/group")])
 
-    (failure,) = [line for line in lines.of_logger("uvicorn.error") if line["level"] == "error"]
+    (failure,) = [
+        line for line in lines.of_logger(UVICORN_ERROR_LOGGER) if line["level"] == "error"
+    ]
     text = str(failure["exception"])
     first, second = GROUP_MEMBER_MESSAGES
     assert f"ValueError: {first}" in text

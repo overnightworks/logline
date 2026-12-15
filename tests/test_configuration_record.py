@@ -11,7 +11,7 @@ from logline import configure
 from logline.standard import BASE_KEYS
 from logline.testing import parse_lines
 from tests.support.apps import build_app
-from tests.support.loggers import CapturedLogs
+from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.serving import serve
 from tests.support.standard import denied_field_names, denied_field_suffixes
 
@@ -35,7 +35,7 @@ def test_every_line_of_a_served_request_is_json_in_the_record_shape(
 
     lines = captured_logs().all()
     loggers = {line["logger"] for line in lines}
-    assert {"uvicorn.error", "some_library", "logline.request"} <= loggers
+    assert {UVICORN_ERROR_LOGGER, "some_library", "logline.request"} <= loggers
     for line in lines:
         assert BASE_KEYS <= line.keys()
         assert line["service"] == "shape-service"
@@ -192,7 +192,7 @@ def test_a_uvicorn_line_carries_no_color_message(captured_logs: CapturedLogs) ->
 
     serve(uvicorn.Config(build_app(), log_config=None))
 
-    startup = [line for line in captured_logs().all() if line["logger"] == "uvicorn.error"]
+    startup = [line for line in captured_logs().all() if line["logger"] == UVICORN_ERROR_LOGGER]
     assert startup
     assert all("color_message" not in line for line in startup)
 

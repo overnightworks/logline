@@ -1,12 +1,11 @@
 import pytest
 
 from logline import REQUEST_EVENT, Outcome
-from tests.support.apps import HOST_CLIENT_IP, HOST_ROUTE, SUB
+from tests.support.apps import CANCELLED_PATH, HOST_CLIENT_IP, HOST_ROUTE, SUB, UNAVAILABLE_PATH
 from tests.support.incoming_trace import INCOMING_SPAN_ID, INCOMING_TRACE_ID, INCOMING_TRACEPARENT
 from tests.support.serving import Call, get
 from tests.support.standard import assert_carried_only_under_person_fields
 from tests.support.threaded_host import (
-    CANCELLED_PATH,
     ENDED_EARLY_PATH,
     ENDED_IN_ANOTHER_TRACE_PATH,
     HANDLE_ERROR_EVENT,
@@ -20,7 +19,6 @@ from tests.support.threaded_host import (
     REFUSED_PATH,
     STEP_ENTERED_OUTSIDE_A_TRACE_PATH,
     STEP_PATH,
-    UNAVAILABLE_PATH,
     serve_threaded_requests,
 )
 

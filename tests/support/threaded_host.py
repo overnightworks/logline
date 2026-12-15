@@ -9,7 +9,7 @@ import pytest
 
 from logline import RequestLine, StepTimer, configure, unit_trace
 from logline.testing import LogStream
-from tests.support.apps import HOST_CLIENT_IP, HOST_ROUTE, SUB
+from tests.support.apps import CANCELLED_PATH, HOST_CLIENT_IP, HOST_ROUTE, SUB, UNAVAILABLE_PATH
 from tests.support.outgoing_clients import A_CALLERS_TRACEPARENT
 from tests.support.serving import Call
 from tests.support.serving_in_a_thread import serving_in_a_thread
@@ -20,9 +20,7 @@ HANDLE_ERROR_EVENT = "request_handling.failed"
 
 OK_PATH = "/ok"
 REFUSED_PATH = "/refused"
-UNAVAILABLE_PATH = "/unavailable"
 RAISES_PATH = "/raises"
-CANCELLED_PATH = "/cancelled"
 NO_STATUS_PATH = "/no-status"
 IDENTITY_PATH = "/identity"
 LOGGING_PATH = "/logging"

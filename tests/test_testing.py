@@ -26,7 +26,7 @@ from logline.testing import LogLine, LogStream, captured, configured, parse_line
 from logline.trace import current_trace_id
 from tests.support.failing_process import forget_a_failing_task
 from tests.support.incoming_trace import INCOMING_TRACE_ID
-from tests.support.loggers import CapturedLogs, logger_settings
+from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs, logger_settings
 from tests.support.outgoing_clients import CLIENTS, TRACEPARENT, EchoServer, inside_a_request
 
 pytestmark = pytest.mark.integration
@@ -50,7 +50,7 @@ def _seen() -> _Seen:
 
 
 def _leave_logging_in_a_host_state() -> None:
-    uvicorn_error = logging.getLogger("uvicorn.error")
+    uvicorn_error = logging.getLogger(UVICORN_ERROR_LOGGER)
     uvicorn_error.addHandler(logging.NullHandler())
     uvicorn_error.addFilter(lambda record: True)
     uvicorn_error.setLevel(logging.ERROR)
