@@ -324,6 +324,63 @@ def test_parse_lines_non_strict_filters_mixed_output_and_still_rejects_broken_js
         parse_lines('plain line\n{"broken": \n', strict=False)
 
 
+@pytest.fixture
+def mixed_output() -> str:
+    return (
+        "starting up\n"
+        '{"event": "app.started", "logger": "app"}\n'
+        "Traceback (most recent call last):\n"
+        '{"event": "app.started", "logger": "other"}\n'
+    )
+
+
+def test_a_non_strict_stream_selects_events_from_mixed_output_and_a_strict_one_raises(
+    mixed_output: str,
+) -> None:
+    assert LogStream(mixed_output, strict=False).events("app.started", logger="app") == [
+        {"event": "app.started", "logger": "app"}
+    ]
+    strict_stream = LogStream(mixed_output)
+    with pytest.raises(ValueError):
+        strict_stream.events("app.started")
+
+
+def _query_all(stream: LogStream) -> object:
+    return stream.all()
+
+
+def _query_of_logger(stream: LogStream) -> object:
+    return stream.of_logger("app")
+
+
+def _query_assert_no_secret(stream: LogStream) -> object:
+    return stream.assert_no_secret("absent")
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        pytest.param(
+            _query_all,
+            [
+                {"event": "app.started", "logger": "app"},
+                {"event": "app.started", "logger": "other"},
+            ],
+            id="all",
+        ),
+        pytest.param(_query_of_logger, [{"event": "app.started", "logger": "app"}], id="of_logger"),
+        pytest.param(_query_assert_no_secret, None, id="assert_no_secret"),
+    ],
+)
+def test_a_non_strict_stream_skips_non_json_lines_in_every_parsing_query_and_a_strict_one_raises(
+    query: Callable[[LogStream], object], expected: object, mixed_output: str
+) -> None:
+    assert query(LogStream(mixed_output, strict=False)) == expected
+    strict_stream = LogStream(mixed_output)
+    with pytest.raises(ValueError):
+        query(strict_stream)
+
+
 def test_captured_records_lines_without_touching_stdout_and_restores_state(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
