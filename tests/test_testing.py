@@ -340,8 +340,9 @@ def test_a_non_strict_stream_selects_events_from_mixed_output_and_a_strict_one_r
     assert LogStream(mixed_output, strict=False).events("app.started", logger="app") == [
         {"event": "app.started", "logger": "app"}
     ]
+    strict_stream = LogStream(mixed_output)
     with pytest.raises(ValueError):
-        LogStream(mixed_output).events("app.started")
+        strict_stream.events("app.started")
 
 
 def _query_all(stream: LogStream) -> object:
@@ -375,8 +376,9 @@ def test_a_non_strict_stream_skips_non_json_lines_in_every_parsing_query_and_a_s
     query: Callable[[LogStream], object], expected: object, mixed_output: str
 ) -> None:
     assert query(LogStream(mixed_output, strict=False)) == expected
+    strict_stream = LogStream(mixed_output)
     with pytest.raises(ValueError):
-        query(LogStream(mixed_output))
+        query(strict_stream)
 
 
 def test_captured_records_lines_without_touching_stdout_and_restores_state(
