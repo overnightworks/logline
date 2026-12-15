@@ -50,6 +50,19 @@ def _traceparent(body: dict[str, dict[str, str]]) -> re.Match[str]:
     return match
 
 
+def test_a_malformed_tracestate_member_stays_out_of_every_line_and_keeps_the_trace(
+    captured_logs: CapturedLogs,
+) -> None:
+    configure("trace-service")
+    secret = "SECRETVALUE123"
+
+    _call("/trace", traceparent=INCOMING_TRACEPARENT, tracestate=f"Bad Key={secret}")
+
+    logs = captured_logs()
+    logs.assert_no_secret(secret)
+    assert [line["trace_id"] for line in logs.request_lines()] == [INCOMING_TRACE_ID]
+
+
 @pytest.mark.parametrize(
     ("path", "lines_in_the_request"),
     [("/trace", 2), ("/trace-sync", 3)],
