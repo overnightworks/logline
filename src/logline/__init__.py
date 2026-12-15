@@ -13,7 +13,7 @@ from logline.request import (
 from logline.step import FailedRuns, Outcome, StepTimer
 from logline.trace import current_traceparent, outgoing_headers, unit_trace
 
-__version__ = "1.21.0"
+__version__ = "1.22.0"
 
 __all__ = [
     "REQUEST_EVENT",
