@@ -1,5 +1,5 @@
 claim_id = "1d63d778a526426cb5ee4e97eec07fb8"
-agent = "Claude 5540e870-b824-4f76-ad65-ee5234e662b7"
+agent = "Claude d87e8e06-9809-4dd9-bcf4-c420593e33c2"
 role = "builder"
 base = "e1a39672d80a5c70efe4dfc2a5b04e21cd7b11f6"
 branch = "claude/issue-246-a-failing-repeating-background-run-s-lin"
