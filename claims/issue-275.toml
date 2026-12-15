@@ -1,0 +1,7 @@
+claim_id = "6ee0b92958f94988bd7ac7fc09b6a623"
+agent = "Claude d87e8e06-9809-4dd9-bcf4-c420593e33c2"
+role = "builder"
+base = "03e31f7042e38293eb8ab287a720aff3d108de8c"
+branch = "claude/issue-275-select-lines-by-event-from-mixed-process"
+scope = ["README.md", "src/logline/testing.py", "tests/test_testing.py"]
+opened_commit = "80d9b83718f3747043f0edd4b364397651e408ca"
