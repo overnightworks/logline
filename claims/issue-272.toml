@@ -1,7 +1,0 @@
-claim_id = "9bd07579871041b0bdd27e6d93ddf70d"
-agent = "Claude d87e8e06-9809-4dd9-bcf4-c420593e33c2"
-role = "builder"
-base = "7049f1c69cd3b6ecb131ca4d4b9da66925eec378"
-branch = "claude/issue-272-assert-no-secret-finds-a-secret-with-a-n"
-scope = ["README.md", "src/logline/testing.py", "tests/test_testing.py"]
-opened_commit = "994febd5a291757271f84c89571800531ffe37dd"
