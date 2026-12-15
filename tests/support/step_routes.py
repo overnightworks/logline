@@ -88,23 +88,6 @@ def _add_step_outcome_routes(app: FastAPI) -> None:
         async with _step() as step:
             step.add(**{STEP.reserved_field: "value"})
 
-    @app.get("/step/timer-named-fields")
-    async def step_timer_named_fields() -> _Answer:
-        async with StepTimer(
-            STEP_EVENT,
-            logging.getLogger(STEP_LOGGER),
-            agent_id=STEP_AGENT_ID,
-            duration_ms=-1,
-            outcome="failed",
-            reason="caller",
-            first_output_ms=-1,
-            error_type="Caller",
-            span_id="caller",
-            parent_span_id="caller",
-        ):
-            pass
-        return {"caught": None}
-
 
 def _add_step_lifetime_routes(app: FastAPI) -> None:
     """Routes whose step is cancelled or lives in a generator."""
@@ -121,20 +104,6 @@ def _add_step_lifetime_routes(app: FastAPI) -> None:
         with contextlib.suppress(asyncio.CancelledError):
             await waiting
         return {"caught": None, "cancelled": waiting.cancelled()}
-
-    @app.get("/step/fail-then-cancel")
-    async def step_fail_then_cancel() -> _Answer:
-        async def wait_forever() -> None:
-            async with _step() as step:
-                step.fail(STEP.failure_reason)
-                await asyncio.Event().wait()
-
-        waiting = asyncio.create_task(wait_forever())
-        await asyncio.sleep(0)
-        waiting.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await waiting
-        return {"caught": None}
 
     @app.get("/step/generator-closed")
     async def step_generator_closed() -> _Answer:

@@ -174,15 +174,6 @@ def test_a_step_entered_after_its_line_was_written_leaves_a_step_inside_under_th
     assert inside["parent_span_id"] == request["span_id"]
 
 
-def test_a_field_named_like_a_span_key_never_reaches_the_line(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    _, lines, _ = serve_requests_answered(capsys, [get("/step/timer-named-fields")])
-
-    (line,) = lines.of_logger(STEP_LOGGER)
-    assert "caller" not in {line["span_id"], line["parent_span_id"]}
-
-
 def test_only_the_closing_lines_carry_the_standards_span_keys(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

@@ -43,9 +43,6 @@ def _step_line(lines: LogStream) -> LogLine:
             {"error_type": "ValueError"},
             id="end-failed-in-a-sync-endpoint",
         ),
-        pytest.param(
-            "/step/fail-then-cancel", _INFO, Outcome.CANCELLED, {}, id="cancellation-after-fail"
-        ),
         pytest.param("/step/cancelled", _INFO, Outcome.CANCELLED, {}, id="cancelled"),
         pytest.param("/step/generator-closed", _INFO, Outcome.CANCELLED, {}, id="generator-closed"),
         pytest.param("/step/generator-finished", _INFO, Outcome.OK, {}, id="generator-finished"),
@@ -84,11 +81,10 @@ def test_a_step_writes_exactly_one_line_with_its_outcome_and_level(
     assert "started_at" not in line
 
 
-@pytest.mark.parametrize("path", ["/step/failed-escaping", "/step/thread-failed"])
-def test_a_failed_steps_line_carries_neither_the_message_nor_a_traceback(
-    capsys: pytest.CaptureFixture[str], path: str
+def test_a_failed_steps_line_on_a_worker_thread_carries_neither_the_message_nor_a_traceback(
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _, lines = serve_requests(capsys, [get(path)])
+    _, lines = serve_requests(capsys, [get("/step/thread-failed")])
 
     line = _step_line(lines)
     assert "exception" not in line

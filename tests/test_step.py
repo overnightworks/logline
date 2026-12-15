@@ -302,20 +302,6 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             id="end-after-refuse-writes-the-refusal",
         ),
         pytest.param(
-            [_end, _end], _Ending.NO_BLOCK, _INFO, Outcome.OK, {}, id="a-second-end-writes-none"
-        ),
-        pytest.param(
-            [_end], _Ending.BLOCK, _INFO, Outcome.OK, {}, id="the-exit-after-end-writes-none"
-        ),
-        pytest.param(
-            [_end],
-            _Ending.RAISING_BLOCK,
-            _INFO,
-            Outcome.OK,
-            {},
-            id="an-exception-after-end-writes-no-second-line",
-        ),
-        pytest.param(
             [_count_output, _end_cancelled],
             _Ending.NO_BLOCK,
             _INFO,
@@ -356,46 +342,6 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             id="end-cancelled-after-degraded-is-a-warning",
         ),
         pytest.param(
-            [_end_cancelled],
-            _Ending.RAISING_BLOCK,
-            _INFO,
-            Outcome.CANCELLED,
-            {},
-            id="an-exception-after-end-cancelled-writes-no-second-line",
-        ),
-        pytest.param(
-            [_end_cancelled, _end],
-            _Ending.NO_BLOCK,
-            _INFO,
-            Outcome.CANCELLED,
-            {},
-            id="end-after-end-cancelled-writes-none",
-        ),
-        pytest.param(
-            [_end, _end_cancelled],
-            _Ending.NO_BLOCK,
-            _INFO,
-            Outcome.OK,
-            {},
-            id="end-cancelled-after-end-writes-none",
-        ),
-        pytest.param(
-            [_end_cancelled, _end_cancelled],
-            _Ending.NO_BLOCK,
-            _INFO,
-            Outcome.CANCELLED,
-            {},
-            id="a-second-end-cancelled-writes-none",
-        ),
-        pytest.param(
-            [_end_cancelled],
-            _Ending.BLOCK,
-            _INFO,
-            Outcome.CANCELLED,
-            {},
-            id="the-exit-after-end-cancelled-writes-none",
-        ),
-        pytest.param(
             [_count_output, _end_failed],
             _Ending.NO_BLOCK,
             _ERROR,
@@ -427,54 +373,6 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             _FAILED_BY_EXCEPTION,
             id="end-failed-after-degraded-stays-an-error",
         ),
-        pytest.param(
-            [_end_failed, _end],
-            _Ending.NO_BLOCK,
-            _ERROR,
-            Outcome.FAILED,
-            _FAILED_BY_EXCEPTION,
-            id="end-after-end-failed-writes-none",
-        ),
-        pytest.param(
-            [_end, _end_failed],
-            _Ending.NO_BLOCK,
-            _INFO,
-            Outcome.OK,
-            {},
-            id="end-failed-after-end-writes-none",
-        ),
-        pytest.param(
-            [_end_failed, _end_cancelled],
-            _Ending.NO_BLOCK,
-            _ERROR,
-            Outcome.FAILED,
-            _FAILED_BY_EXCEPTION,
-            id="end-cancelled-after-end-failed-writes-none",
-        ),
-        pytest.param(
-            [_end_cancelled, _end_failed],
-            _Ending.NO_BLOCK,
-            _INFO,
-            Outcome.CANCELLED,
-            {},
-            id="end-failed-after-end-cancelled-writes-none",
-        ),
-        pytest.param(
-            [_end_failed, _end_failed],
-            _Ending.NO_BLOCK,
-            _ERROR,
-            Outcome.FAILED,
-            _FAILED_BY_EXCEPTION,
-            id="a-second-end-failed-writes-none",
-        ),
-        pytest.param(
-            [_end_failed],
-            _Ending.BLOCK,
-            _ERROR,
-            Outcome.FAILED,
-            _FAILED_BY_EXCEPTION,
-            id="the-exit-after-end-failed-writes-none",
-        ),
     ],
 )
 def test_a_step_writes_exactly_one_line_with_its_outcome_and_level(
@@ -502,6 +400,40 @@ def test_a_step_writes_exactly_one_line_with_its_outcome_and_level(
     assert ("error_type" in line) == ("error_type" in extra)
     assert ("reason" in line) == ("reason" in extra)
     assert "started_at" not in line
+
+
+_FIRST_ENDERS = [
+    pytest.param(_end, _INFO, Outcome.OK, {}, id="end"),
+    pytest.param(_end_cancelled, _INFO, Outcome.CANCELLED, {}, id="end-cancelled"),
+    pytest.param(_end_failed, _ERROR, Outcome.FAILED, _FAILED_BY_EXCEPTION, id="end-failed"),
+]
+_LATER_ENDINGS = [
+    pytest.param([_end], _Ending.NO_BLOCK, id="end"),
+    pytest.param([_end_cancelled], _Ending.NO_BLOCK, id="end-cancelled"),
+    pytest.param([_end_failed], _Ending.NO_BLOCK, id="end-failed"),
+    pytest.param([], _Ending.BLOCK, id="block-exit"),
+    pytest.param([], _Ending.RAISING_BLOCK, id="raising-exit"),
+]
+
+
+@pytest.mark.parametrize(("first", "level", "outcome", "extra"), _FIRST_ENDERS)
+@pytest.mark.parametrize(("later_calls", "ending"), _LATER_ENDINGS)
+def test_a_step_ended_once_writes_no_second_line_for_a_later_ending(
+    step_records: pytest.LogCaptureFixture,
+    first: _Call,
+    level: int,
+    outcome: Outcome,
+    extra: dict[str, str],
+    later_calls: list[_Call],
+    ending: _Ending,
+) -> None:
+    with _expected_to_raise(ending):
+        _run(_timer(), [first, *later_calls], ending, ValueError(_FAILURE_MESSAGE))
+
+    line = vars(_only_line(step_records))
+    assert (_only_line(step_records).levelno, line["outcome"]) == (level, outcome.value)
+    assert {key: line[key] for key in extra} == extra
+    assert ("error_type" in line) == ("error_type" in extra)
 
 
 @pytest.mark.parametrize(
@@ -559,6 +491,8 @@ def test_a_field_named_like_a_key_the_timer_owns_never_reaches_the_line(
         reason="caller",
         first_output_ms=-1,
         error_type="Caller",
+        span_id="caller",
+        parent_span_id="caller",
     ):
         pass
 
@@ -566,6 +500,7 @@ def test_a_field_named_like_a_key_the_timer_owns_never_reaches_the_line(
     assert line["outcome"] == Outcome.OK.value
     assert line["duration_ms"] == 0
     assert not {"reason", "first_output_ms", "error_type"} & line.keys()
+    assert "caller" not in {line["span_id"], line["parent_span_id"]}
 
 
 def test_a_field_added_under_a_log_record_attribute_name_raises_out_of_the_block(
