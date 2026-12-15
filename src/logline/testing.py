@@ -7,7 +7,7 @@ import asyncio
 import json
 import threading
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import cast
 
@@ -48,12 +48,17 @@ class LogStream:
         self._chunks: list[str] = [initial]
         self._waiters: set[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = set()
 
-    def _append(self, chunk: str) -> None:
+    def write(self, text: str, /) -> int:
+        """Append `text` as captured output, so a host's own configuration can write here."""
         with self._condition:
-            self._chunks.append(chunk)
+            self._chunks.append(text)
             self._condition.notify_all()
             for loop, arrived in self._waiters:
                 loop.call_soon_threadsafe(arrived.set)
+        return len(text)
+
+    def flush(self) -> None:
+        """Required by `logging.StreamHandler`; writes are captured immediately."""
 
     def _events_unlocked(self, event: str, *, logger: str | None) -> list[LogLine]:
         return [
@@ -148,27 +153,6 @@ class LogStream:
             raise AssertionError(f"Secret appeared in {len(leaked)} log line(s): {offenders}")
 
 
-class _StreamSink:
-    """Adapter handing `logging.StreamHandler` writes into a `LogStream`."""
-
-    def __init__(self, append: Callable[[str], None]) -> None:
-        self._append = append
-
-    def write(self, text: str, /) -> int:
-        self._append(text)
-        return len(text)
-
-    def flush(self) -> None:
-        """Required by `logging.StreamHandler`; writes are appended immediately."""
-
-
-class _CapturedLogStream(LogStream):
-    @classmethod
-    def open(cls) -> tuple[LogStream, TextSink]:
-        stream = cls()
-        return stream, _StreamSink(stream._append)
-
-
 @contextmanager
 def _configured_with(
     service: str,
@@ -208,6 +192,6 @@ def captured(service: str, *, level: int | str | None = None) -> Generator[LogSt
     identically inside fixtures, threads and nested blocks. Pass `level` (a logging integer or
     level name such as `"debug"`) to override `LOG_LEVEL` for the block.
     """
-    stream, sink = _CapturedLogStream.open()
-    with _configured_with(service, stream=sink, level=level):
+    stream = LogStream()
+    with _configured_with(service, stream=stream, level=level):
         yield stream
