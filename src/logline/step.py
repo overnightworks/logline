@@ -147,7 +147,9 @@ class StepTimer:
         self._entry_context: Context | None = None
 
     def _read_clock(self) -> float:
-        """The one place a step reads the clock; the tests override it."""
+        """The one place a step reads the clock: `time.perf_counter()` is looked up at call time,
+        while the `Stopwatch` default binds it at definition time, so a patched clock takes effect
+        only through here."""
         return time.perf_counter()
 
     def add(self, **fields: Scalar) -> None:
@@ -285,3 +287,45 @@ class StepTimer:
         if self._degraded or outcome is Outcome.FAILED:
             return logging.WARNING
         return logging.INFO
+
+
+class FailedRuns:
+    """The failed runs just before now of one repeating background run.
+
+    The background-run row: a failing repeating run writes its first failure (a warning with its
+    `reason`) and its recovery (an info line with `failed_run_count`, the length of the streak), and
+    no line in between. It writes no line itself: the host's `StepTimer` does, so the event name
+    stays the host's.
+    """
+
+    def __init__(self) -> None:
+        self._count = 0
+
+    @property
+    def failing(self) -> bool:
+        """Whether a streak of failed runs is open."""
+        return self._count > 0
+
+    def fail(self, step: StepTimer, reason: str) -> bool:
+        """Count a failed run; True only for the first of its streak.
+
+        `step` is then marked failed with `reason`, a code from the host's closed set, and handled,
+        so its line is a warning. For a later run of the streak it is left alone: write no line.
+        """
+        self._count += 1
+        if self._count > 1:
+            return False
+        step.handled()
+        step.fail(reason)
+        return True
+
+    def recover(self, step: StepTimer) -> bool:
+        """End the streak after a run that worked; True only when one was open.
+
+        `step` then carries `failed_run_count`, the streak's length, and the count starts over.
+        """
+        if not self._count:
+            return False
+        step.add(failed_run_count=self._count)
+        self._count = 0
+        return True
