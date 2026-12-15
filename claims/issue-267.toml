@@ -1,0 +1,7 @@
+claim_id = "108fe3d3d5d64e568e015946d2977d35"
+agent = "Claude d87e8e06-9809-4dd9-bcf4-c420593e33c2"
+role = "builder"
+base = "b52bcf9438963382eeeeba55a40b4106f7ee81ee"
+branch = "claude/issue-267-logstream-filters-lines-by-a-logger-pref"
+scope = ["README.md", "src/logline/testing.py", "tests/test_testing.py"]
+opened_commit = "51f181707f25d396650be55ec163e7c77c988cfa"
