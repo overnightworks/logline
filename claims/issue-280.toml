@@ -1,0 +1,8 @@
+claim_id = "eed4ba4ac2504ae596feb20ead261d54"
+agent = "Claude d87e8e06-9809-4dd9-bcf4-c420593e33c2"
+role = "builder"
+base = "b13ab82f197729e1f1dc74ef1d2215f0420f4cbb"
+branch = "claude/issue-280-core-test-modules-reach-no-adapter-throu"
+scope = ["tests"]
+opened_commit = "12565e2e277e29d9933430556c0263181c4e0802"
+whole_reason = "The fixture's users are spread across the test modules; moving it off autouse touches each module that configures logging."
