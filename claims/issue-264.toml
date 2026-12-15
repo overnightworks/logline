@@ -1,8 +1,0 @@
-claim_id = "bd4e3290ed99460f8a670c4346c6e82e"
-agent = "Claude d87e8e06-9809-4dd9-bcf4-c420593e33c2"
-role = "builder"
-base = "76696f869d11431ab156d8f7e5c9f1c6e1d9b76f"
-branch = "claude/issue-264-a-malformed-tracestate-never-reaches-a-l"
-scope = ["README.md", "docs/ARCHITECTURE.md", "src/logline/configuration.py", "tests/support/loggers.py", "tests/test_configuration_level.py", "tests/test_logline_trace.py"]
-opened_commit = "472027dfd579a2aa773347d98cd3c3a78890fc16"
-whole_reason = "One cap with its README bullet, its server test, the tests that pin the cap list and the doc copies of that list; split, a copy would go stale."
