@@ -1,0 +1,7 @@
+claim_id = "8a880852cfb34a00b96c38f2b8aad2e6"
+agent = "Claude d87e8e06-9809-4dd9-bcf4-c420593e33c2"
+role = "builder"
+base = "1493ae262cd603b49e45ec0cee3af9e2ba05456c"
+branch = "claude/issue-273-a-host-s-tests-capture-its-own-configure"
+scope = ["README.md", "src/logline/testing.py", "tests/test_testing.py"]
+opened_commit = "8b88114c083944621fff05c76daf3a770b548eb3"
