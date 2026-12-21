@@ -65,11 +65,11 @@ class LogStream:
     def flush(self) -> None:
         """Required by `logging.StreamHandler`; writes are captured immediately."""
 
-    def _events_unlocked(self, event: str, *, logger: str | None) -> list[LogLine]:
+    def _events_unlocked(self, *events: str, logger: str | None) -> list[LogLine]:
         return [
             line
             for line in parse_lines("".join(self._chunks), strict=self._strict)
-            if line.get("event") == event and (logger is None or line.get("logger") == logger)
+            if line.get("event") in events and (logger is None or line.get("logger") == logger)
         ]
 
     def text(self) -> str:
@@ -85,10 +85,13 @@ class LogStream:
             if str(line.get("logger", "")).startswith(logger_prefix)
         ]
 
-    def events(self, event: str, *, logger: str | None = None) -> list[LogLine]:
-        """Return captured lines for `event`, optionally restricted to one `logger`."""
+    def events(self, event: str, *further_events: str, logger: str | None = None) -> list[LogLine]:
+        """Return captured lines of any of the named events, in the order written.
+
+        `logger` restricts the lines of every named event to that one logger.
+        """
         with self._condition:
-            return self._events_unlocked(event, logger=logger)
+            return self._events_unlocked(event, *further_events, logger=logger)
 
     def of_logger(self, logger: str) -> list[LogLine]:
         """Return captured lines written by `logger`."""
@@ -183,6 +186,9 @@ def configured(service: str) -> Generator[None]:
     HTTP clients and on `ThreadPoolExecutor.submit` and their methods are never reassigned, so a
     wrapper a host put on one survives; asyncio's default exception handler stays wrapped and, once
     the block ends, writes asyncio's own record again.
+
+    One `configured` or `captured` block is open at a time per process, apart from nested ones:
+    overlapping blocks in two threads restore the logging out of order.
     """
     with _configured_with(service):
         yield
@@ -194,8 +200,12 @@ def captured(service: str, *, level: int | str | None = None) -> Generator[LogSt
 
     Restores every logging setting `configured` restores on exit. The root handler writes
     directly to the returned `LogStream` without touching `sys.stdout`, so capture works
-    identically inside fixtures, threads and nested blocks. Pass `level` (a logging integer or
-    level name such as `"debug"`) to override `LOG_LEVEL` for the block.
+    identically inside fixtures and nested blocks, and lines written from any thread inside the
+    block are captured. Pass `level` (a logging integer or level name such as `"debug"`) to
+    override `LOG_LEVEL` for the block.
+
+    One `configured` or `captured` block is open at a time per process, apart from nested ones:
+    overlapping blocks in two threads restore the logging out of order.
     """
     stream = LogStream()
     with _configured_with(service, stream=stream, level=level):
