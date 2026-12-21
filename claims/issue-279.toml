@@ -1,0 +1,7 @@
+claim_id = "af04b3e645a04116ab10cc27965e81a9"
+agent = "Claude 9893e540-2c6b-4281-a76f-308f9e6b4881"
+role = "builder"
+base = "9d74ddbf590298a8afef242c2531dc4208ec177c"
+branch = "claude/issue-279-logstream-selects-lines-of-several-event"
+scope = ["README.md", "src/logline/testing.py", "tests/test_testing.py"]
+opened_commit = "1235fe0899b1fe6415fd299996e43f48fa3449fd"
