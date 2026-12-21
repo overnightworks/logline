@@ -345,6 +345,20 @@ def test_a_non_strict_stream_selects_events_from_mixed_output_and_a_strict_one_r
         strict_stream.events("app.started")
 
 
+def test_events_of_several_names_keep_the_written_order_and_the_logger_restricts_them() -> None:
+    stream = LogStream(
+        '{"event": "process.ready", "logger": "app", "n": 1}\n'
+        '{"event": "request.ended", "logger": "app", "n": 2}\n'
+        '{"event": "process.started", "logger": "worker", "n": 3}\n'
+        '{"event": "process.started", "logger": "app", "n": 4}\n'
+        '{"event": "process.ready", "logger": "worker", "n": 5}\n'
+    )
+    selected = stream.events("process.started", "process.ready")
+    assert [line["n"] for line in selected] == [1, 3, 4, 5]
+    of_app = stream.events("process.started", "process.ready", logger="app")
+    assert [line["n"] for line in of_app] == [1, 4]
+
+
 def _query_all(stream: LogStream) -> object:
     return stream.all()
 
