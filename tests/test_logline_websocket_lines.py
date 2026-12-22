@@ -1,10 +1,12 @@
 import asyncio
+import contextlib
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import pytest
 import uvicorn
+from fastapi import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidHandshake
 
@@ -37,7 +39,7 @@ from tests.support.apps import (
 )
 from tests.support.incoming_trace import INCOMING_TRACE_ID, INCOMING_TRACEPARENT
 from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs, session_lines
-from tests.support.serving import serve
+from tests.support.serving import WEBSOCKET_IMPLEMENTATIONS, serve
 from tests.support.standard import assert_carried_only_under_person_fields
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
@@ -206,6 +208,35 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     assert not [line for line in logs.all() if str(line["event"]).startswith("request.")]
     server_events = {line["event"] for line in logs.of_logger(UVICORN_ERROR_LOGGER)}
     assert not absent_events & {str(event) for event in server_events}
+
+
+# The legacy implementation answers a receive after the app's close with 1005, whatever the client sent.
+@pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
+def test_a_disconnect_received_after_the_apps_close_gives_the_close_code(
+    captured_logs: CapturedLogs, implementation: str
+) -> None:
+    """SOCKET-7."""
+    configure("socket-service")
+    app = build_app()
+    client_gone = asyncio.Event()
+
+    @app.websocket("/ws-closes-late")
+    async def closes_after_the_client_left(websocket: WebSocket) -> None:
+        await websocket.accept()
+        await client_gone.wait()
+        # The client is gone: a server may refuse this close, the legacy one with RuntimeError.
+        with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+            await websocket.close(WEBSOCKET_LATER_CLOSE_CODE)
+        await websocket.receive()
+
+    async def exercise(base_url: str) -> None:
+        await _close_from_the_client(base_url.replace("http", "ws") + "/ws-closes-late")
+        client_gone.set()
+
+    serve(uvicorn.Config(app, log_config=None, ws=implementation), exercise)
+
+    (line,) = session_lines(captured_logs())
+    assert line["close_code"] == _CLIENT_CLOSE_CODE
 
 
 def test_a_websocket_session_line_carries_the_sub_and_the_client_address_only_under_person_fields(
