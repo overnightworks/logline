@@ -417,6 +417,7 @@ def test_a_request_line_carries_its_own_fields_and_no_other(
         assert line.keys() == BASE_KEYS | CLOSING_LINE_KEYS | REQUEST_LINE_FIELDS
     said = (known["route"], known["outcome"], known["sub"], known["ip"])
     assert said == ("/async-sub", Outcome.OK.value, SUB, "127.0.0.1")
+    assert isinstance(known["duration_ms"], float)
     assert known["duration_ms"] > 0
     assert failed["outcome"] == Outcome.FAILED.value
 

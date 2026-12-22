@@ -395,7 +395,7 @@ def _add_websocket_ending_routes(app: FastAPI) -> None:
         await websocket.accept()
         async for _ in websocket.iter_text():
             pass
-        # The client is gone, so a server may refuse the second close; the legacy one raises RuntimeError.
+        # The client is gone: a server may refuse this close, the legacy one with RuntimeError.
         with contextlib.suppress(WebSocketDisconnect, RuntimeError):
             await websocket.close(WEBSOCKET_LATER_CLOSE_CODE)
 
