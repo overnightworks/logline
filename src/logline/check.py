@@ -209,7 +209,7 @@ class _Judge:
         self._imports: dict[str, str] = {}
         self._loggers: dict[str, _Kind] = {}
         self._timers: set[str] = set()
-        self._bound_from: defaultdict[str | None, list[str]] = defaultdict(list)
+        self._bound_from: defaultdict[str | None, list[tuple[str, ast.expr]]] = defaultdict(list)
         self._constants: dict[str, str] = {}
         self._function_bindings: dict[ast.AST, set[str]] = {}
         self._calls_by_name: defaultdict[str, _CallsOfName] = defaultdict(
@@ -345,7 +345,7 @@ class _Judge:
         if isinstance(source, ast.Call):
             self._bind_logger(key, self._logger_kind(value))
         elif source is not value:
-            self._bound_from[self._key(source)].append(key)
+            self._bound_from[self._key(source)].append((key, value))
 
     def _bind_logger(self, key: str | None, kind: _Kind | None) -> None:
         if key is not None and kind is not None:
@@ -355,9 +355,9 @@ class _Judge:
         """A name assigned `.bind(...)` of a logger is one too, wherever that logger is bound."""
         traced = [source for source in self._bound_from if source in self._loggers]
         while traced:
-            for target in self._bound_from.pop(traced.pop(), ()):
+            for target, value in self._bound_from.pop(traced.pop(), ()):
                 if target not in self._loggers:
-                    self._loggers[target] = _Kind.STRUCTLOG
+                    self._bind_logger(target, self._logger_kind(value))
                     traced.append(target)
 
     @staticmethod
