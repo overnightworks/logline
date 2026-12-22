@@ -1,0 +1,8 @@
+claim_id = "dd993ae9e273411e8b547109af97ce5b"
+agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
+role = "builder"
+base = "900af602075defeb2371bf9a4f62bfb1984acd7e"
+branch = "claude/issue-318-the-host-contract-holds-server-lines"
+scope = ["AGENTS.md", "README.md", "docs", "src/logline/configuration.py", "src/logline/lifespan.py", "src/logline/uvicorn_records.py", "tests"]
+opened_commit = "7721ad1c5286c0af5746e1ad1cefdf91c4269333"
+whole_reason = "The sections move with the tests that cite their rules and the links into them."
