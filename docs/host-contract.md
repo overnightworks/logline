@@ -10,7 +10,8 @@ sentence with neither explains.
 
 Ruled by the operator.
 
-The operator ruled REQUEST-1 to REQUEST-3; no other sentence of this section is ruled.
+The operator ruled REQUEST-1 to REQUEST-3, apart from the logger name in REQUEST-1; no other sentence of this
+section is ruled.
 
 `RequestLineMiddleware` writes one line per HTTP request, and a [host without ASGI](#a-host-without-asgi)
 writes it through `RequestLine`. A rule that names only the middleware is its alone.
@@ -42,7 +43,8 @@ has started, the line keeps the sent status, such as 200, beside `cancelled`, so
 
 Ruled by the operator.
 
-The operator ruled SOCKET-1 and SOCKET-2; no other sentence of this section is ruled.
+The operator ruled SOCKET-1 and SOCKET-2, apart from the logger name in SOCKET-1; no other sentence of this
+section is ruled.
 
 - SOCKET-1: Every WebSocket session behind the middleware leaves one `websocket.ended` line on the logger
   `logline.request`.
