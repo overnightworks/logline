@@ -134,12 +134,14 @@ Its rules and what it does not see are the README's
 `span_id` and `parent_span_id` are described in [Spans](#spans), `ip` in the README's
 [The client address](../README.md#the-client-address).
 
+- RECORD-10: A line writes the person's id as `sub`, never as `subject_id` or `user_id`, which the deny list
+  holds.
+
 ### Who a field names
 
 Decided by the head.
 
-- RECORD-9: `sub` and `ip` are `person` fields of `shared_fields` in `src/logline/standard.json`, and a line
-  writes the person's id as `sub`, never as `subject_id` or `user_id`, which the deny list holds.
+- RECORD-9: `sub` and `ip` are `person` fields of `shared_fields` in `src/logline/standard.json`.
 
 `shared_fields` is an object keyed by field name; each entry has a `type` and a `use`, free text for people with
 inline code and no links, and a `class` only where the field has one. A field has at most one class. The set

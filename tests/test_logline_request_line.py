@@ -285,7 +285,7 @@ def test_behind_a_trusted_proxy_the_ip_is_the_forwarded_client(
 def test_the_sub_and_the_client_address_stand_only_under_person_fields_of_the_line(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """RECORD-9."""
+    """RECORD-9, RECORD-10."""
     _, lines = serve_requests(
         capsys,
         [get("/async-sub", **{"x-forwarded-for": _FORWARDED_CLIENT})],
