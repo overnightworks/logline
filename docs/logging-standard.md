@@ -143,10 +143,12 @@ Decided by the head.
 - JUDGE-17: A name stands for no constant or member where an enclosing function binds it, when it is bound twice, as
   a constant without `Final`, as an `auto()` member or from another file.
 - JUDGE-18: An event parameter counts as literal when the file calls its function, by name or on an instance
-  only (a `@staticmethod` through its class too), and every such call passes it a matching literal, constant or
-  member; the check follows one hop. The logging call may stand in a nested function that does not bind the name.
+  only, and every such call passes it a matching literal, constant or member; the check follows one hop.
 - JUDGE-19: A logging call whose event is a function parameter is `hand_written_ended` when some call of that
-  function in the file, read as in JUDGE-18, passes it such a `.ended` literal.
+  function in the file, read as for JUDGE-18, passes it such a `.ended` literal.
+- JUDGE-20: A `@staticmethod` called through its class counts for JUDGE-18 too, its arguments read from its
+  first parameter.
+- JUDGE-21: The logging call of an event parameter may stand in a nested function that does not bind the name.
 
 Correct code the check still finds, each with its rewrite:
 
