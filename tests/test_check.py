@@ -151,6 +151,24 @@ _BINDING_CASES = [
         'from .. import logging\nlog = logging.getLogger("x")\nlog.error("Name is missing")\n',
     ),
     case(
+        "a relative import in a function leaves the file's logging judged",
+        "import logging\n\ndef other():\n    from . import logging\n\n"
+        'logging.info("Name is missing")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
+        "a relative import for type checking leaves the file's logging judged",
+        "import logging\nfrom typing import TYPE_CHECKING\n\n"
+        "if TYPE_CHECKING:\n    from . import logging\n\n"
+        'logging.info("Name is missing")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
+        "a relative import in a function leaves the file's own setup found",
+        "import sys\n\ndef other():\n    from . import sys\n\nsys.excepthook = None\n",
+        Rule.OWN_SETUP,
+    ),
+    case(
         "bind on another object gives no logger",
         'bound = form.bind(data)\nbound.error("Name is missing")\n'
         'form.bind(data).error("Name is missing")\n',
@@ -638,7 +656,7 @@ _UVICORN_CASES = [
 def test_a_source_breaks_exactly_the_rows_its_rule_names(source: str, expected: list[Rule]) -> None:
     """JUDGE-1, JUDGE-2, JUDGE-3, JUDGE-4, JUDGE-5, JUDGE-6, JUDGE-7, JUDGE-8, JUDGE-9, JUDGE-10,
     JUDGE-11, JUDGE-12, JUDGE-13, JUDGE-14, JUDGE-15, JUDGE-16, JUDGE-17, JUDGE-18, JUDGE-19,
-    JUDGE-20, JUDGE-21.
+    JUDGE-20, JUDGE-21, JUDGE-22.
     """
     assert rules(source) == expected
 

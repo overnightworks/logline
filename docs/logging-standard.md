@@ -149,6 +149,8 @@ Decided by the head.
 - JUDGE-20: A `@staticmethod` called through its class counts for JUDGE-18 too, its arguments read from its
   first parameter.
 - JUDGE-21: The logging call of an event parameter may stand in a nested function that does not bind the name.
+- JUDGE-22: Where a file imports a name both relatively and absolutely, in any scope, the absolute import counts
+  for the whole file.
 
 Correct code the check still finds, each with its rewrite:
 
