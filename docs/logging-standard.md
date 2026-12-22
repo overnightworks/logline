@@ -135,12 +135,12 @@ Decided by the head.
   `structlog.stdlib.get_logger` or `.bind(...)`, a name assigned such a result directly, or a name with an
   unquoted annotation of `logging.Logger` or structlog's `BoundLogger`.
 - JUDGE-14: The check resolves a file's imports, aliases included.
-- JUDGE-15: An event may name a module-level `Final` or `Final[str]` string constant of the file, or a member of
-  its module-level `StrEnum` class assigned a string literal.
+- JUDGE-15: An event may name a module-level `Final` or `Final[str]` (from `typing` or `typing_extensions`) string
+  constant of the file, or a member of its module-level `StrEnum` class assigned a string literal.
 - JUDGE-16: The check judges the literal such a constant or member stands for, its shape and `.ended` suffix, as
   one written at the call.
-- JUDGE-17: A name stands for no constant or member where an enclosing function binds it, when it is bound twice
-  or without `Final`, as an `auto()` member or from another file.
+- JUDGE-17: A name stands for no constant or member where an enclosing function binds it, when it is bound twice, as
+  a constant without `Final`, as an `auto()` member or from another file.
 - JUDGE-18: An event parameter counts as literal when the file calls its function, by name or on an instance
   only, and every such call passes it a matching literal, constant or member; the check follows one hop.
 - JUDGE-19: A logging call whose event is a function parameter is `hand_written_ended` when some call of that
