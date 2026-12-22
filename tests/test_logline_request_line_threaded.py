@@ -13,6 +13,8 @@ from tests.support.standard import (
 from tests.support.threaded_host import (
     ENDED_EARLY_PATH,
     ENDED_IN_ANOTHER_TRACE_PATH,
+    ENDED_THEN_CANCELLED_PATH,
+    ENDED_THEN_RAISES_PATH,
     HANDLE_ERROR_EVENT,
     HANDLED_EVENT,
     HOST_LOGGER,
@@ -140,10 +142,19 @@ def test_the_hosts_failure_line_joins_the_trace_and_a_base_exception_leaves_a_cr
     ]
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        pytest.param(ENDED_EARLY_PATH, id="the-block-returns"),
+        pytest.param(ENDED_THEN_RAISES_PATH, id="an-exception-leaves-the-block"),
+        pytest.param(ENDED_THEN_CANCELLED_PATH, id="a-base-exception-leaves-the-block"),
+    ],
+)
 def test_ending_the_line_before_the_block_ends_writes_it_once(
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], path: str
 ) -> None:
-    _, lines = serve_threaded_requests(capsys, [get(ENDED_EARLY_PATH)])
+    """REQUEST-6, REQUEST-7."""
+    _, lines = serve_threaded_requests(capsys, [get(path)])
 
     (line,) = lines.request_lines()
     assert (line["outcome"], line["status"]) == ("ok", 200)

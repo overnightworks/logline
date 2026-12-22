@@ -26,7 +26,8 @@ writes it through `RequestLine`. A rule that names only the middleware is its al
 - REQUEST-5: `method` is `CONNECT`, `DELETE`, `GET`, `HEAD`, `OPTIONS`, `PATCH`, `POST`, `PUT` or `TRACE`, and
   `_OTHER` for any other token.
 - REQUEST-6: `outcome` is `cancelled` when a `BaseException` that is no `Exception` leaves the app, or for
-  `RequestLine` the block, else `failed` when an `Exception` does or from status 500, else `ok`, 4xx included.
+  `RequestLine` the block, before the line is written, else `failed` when an `Exception` does so or from status
+  500, else `ok`, 4xx included.
 - REQUEST-7: `status` is the status the middleware saw sent, or a `RequestLine` host set, before the line is
   written, else 500.
 - REQUEST-8: The middleware writes the line with the last body chunk, else when the app ends: later work is not
