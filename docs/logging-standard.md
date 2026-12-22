@@ -132,8 +132,8 @@ Decided by the head.
 - JUDGE-12: A logging call is `debug`, `info`, `warning`, `error`, `exception`, `critical` or `log` on a logger;
   its event is the first argument, the second for `log`.
 - JUDGE-13: A logger is the `logging` module, a result of `logging.getLogger`, `structlog.get_logger`,
-  `structlog.stdlib.get_logger` or `.bind(...)`, a name bound to one, or a name annotated `logging.Logger` or
-  structlog's `BoundLogger`.
+  `structlog.stdlib.get_logger` or `.bind(...)`, a name assigned such a result directly, or a name with an
+  unquoted annotation of `logging.Logger` or structlog's `BoundLogger`.
 - JUDGE-14: The check resolves a file's imports, aliases included.
 - JUDGE-15: An event may name a module-level `Final` or `Final[str]` string constant of the file, or a member of
   its module-level `StrEnum` class assigned a string literal.
@@ -149,6 +149,7 @@ Decided by the head.
 What the check does not see, so a clean result is not a proof:
 
 - A logger handed in without an annotation, and one bound in another file.
+- A logger copied from another name, such as `self._log = log`, unless the new name is annotated as a logger.
 - An `extra=` given as a variable, and any `**fields`; the record still drops a denied field at runtime.
 - A logging function imported by name, such as `from logging import warning`.
 - An event passed as a keyword (`event=`, `msg=`); only the positional event is read.
