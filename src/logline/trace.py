@@ -236,6 +236,6 @@ def current_traceparent() -> str | None:
     """The current trace as a `traceparent` value for a message.
 
     Inside a `StepTimer` block the step's span, else inside a turn the turn's (the sender's span for
-    a valid incoming value), outside one the WebSocket session's; None outside a trace.
+    a valid incoming value), else the request's or the WebSocket session's; None outside a trace.
     """
     return outgoing_headers().get(TRACEPARENT_HEADER)

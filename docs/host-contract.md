@@ -298,11 +298,11 @@ Known gaps, each with the host's remedy:
   of `fn`.
 - A `threading.Thread` or `threading.Timer` a host or library starts: a thread doing one piece of the caller's
   work is started with `context=contextvars.copy_context()`, a `Timer` as
-  [this gap](#where-a-call-gets-no-trace) says.
+  [this gap](#where-a-trace-stops-and-where-it-travels-on) says.
 - Under `-X thread_inherit_context=1` a long-lived thread started inside a trace keeps that trace: start it as
-  [this gap](#where-a-call-gets-no-trace) says.
+  [this gap](#where-a-trace-stops-and-where-it-travels-on) says.
 
-### Where a call gets no trace
+### Where a trace stops and where it travels on
 
 Decided by the head.
 
