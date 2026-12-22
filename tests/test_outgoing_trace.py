@@ -21,7 +21,11 @@ import urllib3
 import uvicorn
 import websockets.asyncio.client
 import websockets.client
+from opentelemetry import baggage, context
+from opentelemetry.baggage.propagation import W3CBaggagePropagator
 from opentelemetry.propagate import set_global_textmap
+from opentelemetry.propagators.composite import CompositePropagator
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from websockets.exceptions import ConnectionClosedError
 
 from logline import RequestLineMiddleware, configure, outgoing_headers, unit_trace
@@ -78,6 +82,27 @@ def test_a_call_inside_a_trace_carries_the_headers_outgoing_headers_gives(
         name: [value] for name, value in expected.items()
     }
     assert TRACEPARENT in expected
+
+
+@_ALL_CLIENTS
+def test_a_call_under_a_host_propagator_carries_every_header_it_adds(
+    echo: EchoServer, call: Call
+) -> None:
+    """CARRY-9, CARRY-10, CARRY-11, CARRY-12."""
+    set_global_textmap(
+        CompositePropagator([TraceContextTextMapPropagator(), W3CBaggagePropagator()])
+    )
+    with request_trace(
+        [(TRACEPARENT, INCOMING_TRACEPARENT), ("baggage", "incoming-key=incoming-value")]
+    ):
+        token = context.attach(baggage.set_baggage("handler-key", "handler-value"))
+        try:
+            call(echo.url, {})
+        finally:
+            context.detach(token)
+
+    assert echo.last["baggage"] == ["handler-key=handler-value"]
+    assert TRACEPARENT in echo.last
 
 
 @_ALL_CLIENTS
