@@ -1,3 +1,4 @@
+import asyncio
 import contextlib
 import contextvars
 import http.client
@@ -68,6 +69,7 @@ def configured_host(isolated_logging: None) -> None:
 def test_a_call_inside_a_trace_carries_the_headers_outgoing_headers_gives(
     echo: EchoServer, call: Call, scope: TraceScope
 ) -> None:
+    """CARRY-10, CARRY-11, CARRY-12, CARRY-16, CARRY-18, SPAN-5."""
     with scope():
         expected = outgoing_headers()
         call(echo.url, {})
@@ -80,6 +82,7 @@ def test_a_call_inside_a_trace_carries_the_headers_outgoing_headers_gives(
 
 @_ALL_CLIENTS
 def test_a_call_outside_a_trace_carries_no_trace(echo: EchoServer, call: Call) -> None:
+    """CARRY-20."""
     call(echo.url, {})
 
     assert TRACEPARENT not in echo.last
@@ -90,6 +93,7 @@ def test_a_call_outside_a_trace_carries_no_trace(echo: EchoServer, call: Call) -
 def test_a_call_that_carries_a_traceparent_keeps_it_and_gets_no_tracestate(
     echo: EchoServer, call: Call
 ) -> None:
+    """CARRY-13."""
     with inside_a_request():
         call(echo.url, {"Traceparent": A_CALLERS_TRACEPARENT})
 
@@ -99,6 +103,7 @@ def test_a_call_that_carries_a_traceparent_keeps_it_and_gets_no_tracestate(
 
 @_ALL_CLIENTS
 def test_a_call_that_carries_both_headers_keeps_both(echo: EchoServer, call: Call) -> None:
+    """CARRY-13."""
     with inside_a_request():
         call(echo.url, {TRACEPARENT: A_CALLERS_TRACEPARENT, TRACESTATE: "vendor=callers"})
 
@@ -131,6 +136,7 @@ def test_two_requests_on_one_kept_alive_connection_each_carry_their_own_trace(
 
 
 def test_a_header_name_put_as_bytes_counts_as_the_callers(echo: EchoServer) -> None:
+    """CARRY-13."""
     parts = urlsplit(echo.url)
     connection = http.client.HTTPConnection(parts.hostname or "", parts.port)
     try:
@@ -149,12 +155,14 @@ def test_a_header_name_put_as_bytes_counts_as_the_callers(echo: EchoServer) -> N
 def test_with_otel_propagators_none_a_call_carries_no_trace(
     host_with_otel_propagators_none: None, echo: EchoServer, call: Call
 ) -> None:
+    """CARRY-14."""
     configure("outgoing-service")
 
     with inside_a_request():
         call(echo.url, {})
 
     assert TRACEPARENT not in echo.last
+    assert TRACESTATE not in echo.last
 
 
 def test_with_otel_propagators_none_a_work_item_still_sees_the_submitters_trace(
@@ -233,6 +241,7 @@ def _causes(error: BaseException) -> Iterator[BaseException]:
 def test_a_propagator_that_raises_fails_the_request_and_nothing_is_sent(
     echo: EchoServer, call: Call
 ) -> None:
+    """CARRY-5, CARRY-21."""
     with inside_a_request():
         set_global_textmap(RaisingPropagator())
         with pytest.raises(_PROPAGATOR_FAILURES) as failure:
@@ -257,10 +266,34 @@ def test_a_botocore_request_is_signed_without_the_added_header(echo: EchoServer)
     _assert_signed_without_the_trace(echo.last)
 
 
+def _get_through_a_mock_transport(
+    client_module: ModuleType, transport: httpx.MockTransport | httpx2.MockTransport
+) -> None:
+    with client_module.Client(transport=transport) as client:
+        client.get("http://callee.invalid/")
+
+
+def _get_through_a_mock_transport_async(
+    client_module: ModuleType, transport: httpx.MockTransport | httpx2.MockTransport
+) -> None:
+    async def get() -> None:
+        async with client_module.AsyncClient(transport=transport) as client:
+            await client.get("http://callee.invalid/")
+
+    asyncio.run(get())
+
+
 @pytest.mark.parametrize("client_module", [httpx, httpx2], ids=["httpx", "httpx2"])
+@pytest.mark.parametrize(
+    "get",
+    [_get_through_a_mock_transport, _get_through_a_mock_transport_async],
+    ids=["client", "async-client"],
+)
 def test_httpx_clients_with_an_in_process_transport_carry_the_trace(
     client_module: ModuleType,
+    get: Callable[[ModuleType, httpx.MockTransport | httpx2.MockTransport], None],
 ) -> None:
+    """CARRY-11."""
     seen: list[str | None] = []
 
     def handler(request: httpx.Request | httpx2.Request) -> httpx.Response | httpx2.Response:
@@ -269,8 +302,7 @@ def test_httpx_clients_with_an_in_process_transport_carry_the_trace(
 
     with inside_a_request():
         expected = outgoing_headers()
-        with client_module.Client(transport=client_module.MockTransport(handler)) as client:
-            client.get("http://callee.invalid/")
+        get(client_module, client_module.MockTransport(handler))
 
     assert seen == [expected[TRACEPARENT]]
 
@@ -304,6 +336,7 @@ def test_a_call_made_by_a_handler_of_a_real_app_continues_the_requests_trace(
 def test_a_websockets_client_opened_inside_a_step_reaches_a_real_app_in_the_steps_span(
     captured_logs: CapturedLogs,
 ) -> None:
+    """CARRY-12, SPAN-6."""
     configure("outgoing-service")
 
     async def exercise(base_url: str) -> None:
@@ -338,6 +371,7 @@ def test_a_process_without_httpx_and_httpx2_configures_quietly_and_still_carries
 def test_a_managed_transfer_of_boto3_inside_a_trace_carries_it_on_every_request(
     echo: EchoServer, transfer: Callable[[str], None], methods: set[str]
 ) -> None:
+    """CARRY-16."""
     with inside_a_request():
         expected = outgoing_headers()
         transfer(echo.url)
@@ -361,6 +395,7 @@ def _item_of_trace_ids(echo: EchoServer) -> dict[str, str | None]:
 def test_items_on_several_workers_each_carry_the_trace_they_were_submitted_in(
     echo: EchoServer,
 ) -> None:
+    """CARRY-15, CARRY-17."""
     workers = 4
     all_workers_busy = threading.Barrier(workers, timeout=10)
 
@@ -390,6 +425,7 @@ def test_items_on_several_workers_each_carry_the_trace_they_were_submitted_in(
 def test_the_items_of_a_one_worker_pool_carry_the_trace_of_their_own_submit_or_none(
     echo: EchoServer,
 ) -> None:
+    """CARRY-15, CARRY-17."""
     with ThreadPoolExecutor(max_workers=1) as pool:
         for scope in (
             unit_trace(INCOMING_TRACEPARENT),
@@ -423,6 +459,7 @@ def _raises() -> None:
 def test_an_item_that_fails_passes_no_trace_to_the_next_item_on_its_worker(
     echo: EchoServer, failing_item: Callable[[], None]
 ) -> None:
+    """CARRY-17."""
     with ThreadPoolExecutor(max_workers=1) as pool:
         with inside_a_request():
             assert isinstance(pool.submit(failing_item).exception(), RuntimeError)
@@ -432,6 +469,7 @@ def test_an_item_that_fails_passes_no_trace_to_the_next_item_on_its_worker(
 
 
 def test_a_context_variable_an_item_sets_persists_to_the_next_item_on_its_worker() -> None:
+    """CARRY-19."""
     with ThreadPoolExecutor(max_workers=1) as pool:
         with inside_a_request():
             pool.submit(_A_WORKER_VARIABLE.set, "set by an item").result()
@@ -444,6 +482,7 @@ def test_a_context_variable_an_item_sets_persists_to_the_next_item_on_its_worker
 
 
 def test_the_submitters_trace_is_detached_when_an_item_ends() -> None:
+    """CARRY-15."""
     item_running = threading.Event()
     seen_after_the_item: list[str | None] = []
 
@@ -465,6 +504,7 @@ def test_an_interpreter_pool_still_runs_its_work() -> None:
 def test_with_thread_inherit_context_a_worker_started_in_a_trace_carries_no_stale_trace(
     echo: EchoServer,
 ) -> None:
+    """CARRY-17."""
     result = subprocess.run(
         [
             sys.executable,

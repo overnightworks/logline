@@ -247,7 +247,7 @@ addition brings, so a field that is `person` stays `person`.
 `trace_id` is the one correlation id.
 
 - **Host duty:** every outbound call and every message of a unit carries it
-  ([Trace context](../README.md#trace-context)).
+  ([Trace context](host-contract.md#trace-context)).
 - **Host duty:** the service where a turn begins starts the turn's trace, and every later message of the turn
   carries it, a call back to that service included.
 

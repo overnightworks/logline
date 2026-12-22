@@ -1,7 +1,7 @@
 # Host contract
 
-For the developer who wires a process: what logline writes for a request and a WebSocket session, and what a
-host must do for it. What a line must look like, and what a field means, is the
+For the developer who wires a process: what logline writes for a request and a WebSocket session, which trace
+the process carries, and what a host must do for it. What a line must look like, and what a field means, is the
 [logging standard](logging-standard.md). A list item that opens with an ID is a rule logline's tests prove. A
 **Host duty:** has no such test: the covered repositories carry it out and a scheduled audit judges it. A
 sentence with neither explains.
@@ -68,7 +68,7 @@ section is ruled.
   incoming `traceparent` the wrapper gives your lines another `trace_id` than the session line. A step that
   must stay out of the session's trace, such as a call made outside a turn, runs in `unit_trace(None)`.
 
-A turn on the socket has [its own trace](../README.md#a-turn-on-a-websocket).
+A turn on the socket has [its own trace](#a-turn-on-a-websocket).
 
 Known gaps:
 
@@ -205,7 +205,205 @@ Known gaps:
 
 - A host that catches an exception outside the block and keeps the connection stacks the next request's trace
   on the stale one. The standard library closes the connection after `handle_error`, and a pool worker detaches
-  the context its [work item](../README.md#outgoing-calls) ran in, so neither is affected.
+  the context its [work item](#work-in-a-thread-pool) ran in, so neither is affected.
 - `handle_error` is reached by an `Exception` only. Another `BaseException` ends the handler thread, and
   `configure`'s hook writes `thread.crashed` beside the `cancelled` request line, without a `trace_id`: time
   joins them only approximately. `SystemExit` writes no `thread.crashed`.
+
+## Trace context
+
+Decided by the head.
+
+The trace headers are the ones of [the global propagator](#the-global-propagator); CARRY-1 to CARRY-3 hold for
+its W3C default.
+
+- CARRY-1: A request or WebSocket session with a valid incoming `traceparent` continues that trace, its flags
+  included.
+- CARRY-2: A line logged in a request's handler, async or sync, carries the request's `trace_id`, and an
+  incoming `tracestate` passes on to its outgoing calls.
+- CARRY-3: A request or session without a valid `traceparent` starts a new trace with flags `00`.
+
+### The global propagator
+
+Ruled by the operator.
+
+The operator ruled CARRY-4 and CARRY-5.
+
+- CARRY-4: `configure` sets OpenTelemetry's global propagator to W3C trace context alone only while
+  `OTEL_PROPAGATORS` is unset; set, the global stays as OpenTelemetry built it from the variable.
+- CARRY-5: logline reads incoming trace headers and builds outgoing ones with that global propagator.
+
+### What `OTEL_PROPAGATORS` changes
+
+Decided by the head.
+
+A host that never calls `configure` keeps OpenTelemetry's own default, trace context and baggage. A library
+that asks OpenTelemetry itself to inject headers gets the ones `outgoing_headers()` gives.
+
+- CARRY-6: An empty `OTEL_PROPAGATORS` counts as unset.
+- CARRY-7: Once `configure` ran with it unset, neither logline nor another user of the global propagator, such
+  as FastAPI, continues or forwards `baggage`.
+- CARRY-8: With `OTEL_PROPAGATORS=none` every request and turn starts a new trace and `outgoing_headers()` is
+  empty.
+- CARRY-9: With `tracecontext,baggage`, baggage a handler set is forwarded, while logline continues no
+  incoming baggage.
+
+## Outgoing calls
+
+Ruled by the operator.
+
+The operator ruled CARRY-10 to CARRY-14 and everything else above the first subsection.
+
+- CARRY-10: `configure` adds the global propagator's headers, with no call-site code, to every request through
+  `http.client`, which `urllib.request`, urllib3 and botocore go through.
+- CARRY-11: Where httpx or httpx2 is installed, it adds them to every `Client` and `AsyncClient` send, before
+  any transport, custom and in-process ones included.
+- CARRY-12: Where `websockets` is installed, it adds them to the opening handshake of its `websockets.asyncio`
+  and `websockets.sync` clients.
+- CARRY-13: A request that already carries `traceparent`, in any letter case, keeps it and gets no propagator
+  header.
+- CARRY-14: Under `OTEL_PROPAGATORS=none` no request of those clients gets a trace header.
+
+requests goes through urllib3. No URL is excluded, so third parties receive `traceparent` and `tracestate`
+too. The `websockets` carrier is proven on websockets 15 to 17, the range logline's tests run; a host on
+another range is outside it.
+
+Known gaps: aiohttp, the CONNECT request that opens a tunnel, urllib3's optional HTTP/2 and
+`websockets.legacy` carry the trace only where the host passes `outgoing_headers()` to them.
+
+### Work in a thread pool
+
+Ruled by the operator.
+
+The operator ruled CARRY-15 to CARRY-19 and the known gaps of this subsection.
+
+- CARRY-15: `configure` makes each work item of a `ThreadPoolExecutor` that keeps its `prepare_context` run
+  with its submitter's OpenTelemetry context, taken at `submit` and detached when the item ends.
+- CARRY-16: `Executor.map`, asyncio's `run_in_executor` with its default executor and boto3's `upload_file`,
+  `download_file`, `upload_fileobj` and `download_fileobj`, on its classic transfer client, carry the
+  submitter's trace.
+- CARRY-17: An item submitted inside a trace carries that trace, whatever its worker had attached; one
+  submitted outside a trace carries none, also under `-X thread_inherit_context=1`.
+- CARRY-18: An item's lines carry its submitter's `trace_id`, its steps name the submitter's span as
+  `parent_span_id`, and its requests through the covered clients carry that trace.
+- CARRY-19: Only OpenTelemetry's context is carried: other context variables stay the worker's, and a value an
+  item sets persists to the next item on that worker.
+
+Known gaps, each with the host's remedy:
+
+- An executor whose class overrides `prepare_context` (`InterpreterPoolExecutor`), and `ProcessPoolExecutor`,
+  run items in another interpreter or process: pass `current_traceparent()` as an argument and run the item
+  inside `unit_trace(traceparent)`.
+- An executor that overrides `submit` without calling it: submit `contextvars.copy_context().run, fn` instead
+  of `fn`.
+- A `threading.Thread` or `threading.Timer` a host or library starts: a thread doing one piece of the caller's
+  work is started with `context=contextvars.copy_context()`, a `Timer` as
+  [this gap](#where-a-call-gets-no-trace) says.
+- Under `-X thread_inherit_context=1` a long-lived thread started inside a trace keeps that trace.
+
+### Where a call gets no trace
+
+Decided by the head.
+
+- CARRY-20: Outside a trace, under the default propagator, logline adds no `traceparent` or `tracestate` to a
+  request, and `outgoing_headers()` is empty.
+- CARRY-21: A propagator that raises when logline asks it for a request's headers fails that request, and
+  nothing is sent.
+
+A redirect to another host carries the headers too. They hold no user data, but a caller's `traceparent` and
+its passed-through `tracestate` travel on.
+
+Known gaps beside those above:
+
+- `threading.Timer` takes no `context=`: give it `contextvars.copy_context().run` as its function and the work
+  as that function's argument.
+- Under `-X thread_inherit_context=1` the kept trace reaches a done callback (`Future.add_done_callback`),
+  which runs on the worker after its item ends, and work submitted from it. Start the thread outside a trace.
+- `multiprocessing.pool.ThreadPool` and `multiprocessing.dummy.Pool` run their own threads without
+  `concurrent.futures`: run each task under `contextvars.copy_context().run`, or use a `ThreadPoolExecutor`.
+- boto3's managed transfers on the CRT transfer client (`awscrt` installed, with `preferred_transfer_client`
+  `"crt"`, or `"auto"` on an instance `awscrt` counts as optimized) send through a native client no hook
+  reaches: choose `preferred_transfer_client="classic"` or set `BOTO_DISABLE_CRT=true`.
+
+## Spans
+
+Decided by the head.
+
+What a closing line's `span_id` and `parent_span_id` are is the logging standard's
+[Spans](logging-standard.md#spans). SPAN-4 and SPAN-5 hold under the default propagator, for a step in a
+trace.
+
+- SPAN-4: Inside a `StepTimer` block, `outgoing_headers()` and `current_traceparent()` name the step's span,
+  the innermost one where steps nest.
+- SPAN-5: A request a covered client sends inside a step, from a thread pool's work item too, carries the
+  step's span.
+
+So the callee's request line has the step's `span_id` as its `parent_span_id`.
+
+### A WebSocket handshake inside a step
+
+Ruled by the operator.
+
+The operator ruled SPAN-6.
+
+- SPAN-6: A `websockets` client opened inside a step carries the step's span in its handshake: the callee's
+  session line names the step's `span_id` as its `parent_span_id`.
+
+## A turn on a WebSocket
+
+Ruled by the operator.
+
+The operator ruled CARRY-22 and CARRY-23.
+
+A WebSocket session runs in one trace, and its turns need their own, each ending with it:
+`unit_trace(traceparent)` runs a block, one turn.
+
+- CARRY-22: In a session outside a turn, `outgoing_headers()` and `current_traceparent()` return the session's
+  trace, and `outgoing_headers()` the upgrade's `tracestate` with it.
+- CARRY-23: When a `unit_trace` block ends, an exception included, the session's trace is current again, so
+  the next line outside a turn carries the session's `trace_id`, not the turn's.
+
+### Inside a turn
+
+Decided by the head.
+
+CARRY-24 and CARRY-25 hold under the default propagator.
+
+- CARRY-24: A `unit_trace` block given a valid `traceparent` runs in that trace with the sender's span: its
+  lines carry that `trace_id`.
+- CARRY-25: A `unit_trace` block without a valid `traceparent` starts a new trace with flags `00`.
+
+The sending side puts the value in the message it sends:
+
+```python
+from logline import current_traceparent, unit_trace
+
+
+async def speak(websocket, text):
+    with unit_trace(None):
+        await websocket.send_json({"text": text, "traceparent": current_traceparent()})
+        ...
+```
+
+The receiving side runs the turn under the value it received, `None` when the message has none. A host that
+needs the failure line on its turn logs it inside the block:
+
+```python
+import logging
+
+from logline import unit_trace
+
+logger = logging.getLogger(__name__)
+
+
+async def listen(websocket, handle_turn):
+    async for message in websocket.iter_json():
+        with unit_trace(message.get("traceparent")):
+            try:
+                await handle_turn(message)
+            except Exception:
+                logger.exception("turn.failed")
+                raise
+```
+
+Known gap: `tracestate` is not carried in a message.

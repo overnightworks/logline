@@ -4,8 +4,9 @@ The fleet's shared Python logger. Every app and service that calls it writes the
 stdout, one request line per HTTP request, and carries W3C trace context across calls. It builds on
 [structlog](https://www.structlog.org/) and [opentelemetry-api](https://opentelemetry.io/docs/languages/python/);
 it imports no web framework. The reader is the developer who wires a host in: what a request's and a
-WebSocket session's lines carry, and what a host does for them, is the [host contract](docs/host-contract.md),
-and what a line must look like is the [logging standard](docs/logging-standard.md).
+WebSocket session's lines carry, which trace the process carries and what a host does for them is the
+[host contract](docs/host-contract.md), and what a line must look like is the
+[logging standard](docs/logging-standard.md).
 
 Distribution `overnightworks-logline`, import package `logline`.
 
@@ -74,7 +75,7 @@ if __name__ == "__main__":
 
 - `configure(service)` runs once at the entry point, before the first line is written. It also makes every
   outgoing HTTP request, and every work item a `ThreadPoolExecutor` runs, carry the current trace, with no
-  call-site code ([Outgoing calls](#outgoing-calls)).
+  call-site code ([Outgoing calls](docs/host-contract.md#outgoing-calls)).
 - `app.add_middleware(RequestLineMiddleware)` goes after the app's other middleware, so they run inside the
   request's trace.
 - `set_sub(scope, sub)` and `set_client_ip(scope, ip)` take the ASGI scope. Call them from an async or a sync
@@ -84,134 +85,10 @@ if __name__ == "__main__":
 - `set_route(scope, template)` names the route of an answer the framework leaves without one; see
   [the route of a mount or a plain route](docs/host-contract.md#the-route-of-a-mount-or-a-plain-route).
 
-## Trace context
+## Outgoing calls
 
-An incoming `traceparent` continues that trace; `tracestate` and the flags pass through. Without a valid one
-the request starts a new trace with flags `00`. Each request gets a fresh span id, and its line names it
-([Spans](#spans)). The trace lives in
-OpenTelemetry's context, so `trace_id` reaches lines written from sync endpoints on worker threads too, and from work
-a thread pool runs ([Outgoing calls](#outgoing-calls)).
-There is no SDK and no exporter.
-
-The headers logline reads and writes are the ones of OpenTelemetry's global propagator. While `OTEL_PROPAGATORS`
-is unset or empty, `configure` sets it to W3C trace context alone: `traceparent` and `tracestate`, and no
-`baggage`, continued or forwarded by logline or by any other OpenTelemetry user in the process, FastAPI's own
-extraction included. A library that only asks OpenTelemetry to inject headers (`opentelemetry.propagate.inject`)
-sends the same trace context as `outgoing_headers()`. A set `OTEL_PROPAGATORS` is the host's deliberate choice:
-`configure` leaves the global as OpenTelemetry built it from the variable and `request_trace`, `unit_trace` and
-`outgoing_headers()` follow it. With `none` every request and turn starts a new trace, `outgoing_headers()` is
-empty and no outgoing request carries a trace header; with `tracecontext,baggage` baggage a handler set is
-forwarded, while logline continues no incoming
-baggage itself. A host that never calls `configure` keeps OpenTelemetry's default, trace context and baggage.
-
-A host without ASGI gets the same trace from `RequestLine`. `logline.trace.request_trace` takes the pairs a server
-hands over as text or as bytes, in any case.
-
-A WebSocket session runs in a trace the same way, from the upgrade's `traceparent` and `tracestate`
-([The WebSocket session line](docs/host-contract.md#the-websocket-session-line)).
-
-### Outgoing calls
-
-`configure` hands the current trace to every outgoing HTTP request of the process, a WebSocket opening handshake
-through a `websockets` client included, with no call-site code: the
-headers of the global propagator, `traceparent` and `tracestate` under the default. Inside a `StepTimer` block that is
-the step's span, inside a turn that carries a valid `traceparent` the sender's, and else the request's or the
-session's. Outside a trace nothing is added under the default, and `OTEL_PROPAGATORS=none` adds nothing.
-
-Work a process submits to a `concurrent.futures.ThreadPoolExecutor` carries the trace too: each work item runs with
-the OpenTelemetry context its submitter had, taken at `submit` and detached when the item ends.
-`Executor.map`, asyncio's `loop.run_in_executor` with its default executor and boto3's managed transfers
-(`upload_file`, `download_file`, `upload_fileobj`, `download_fileobj`) go through `submit`. An item submitted inside a
-trace carries that trace, whichever worker runs it and whatever an earlier item or the worker's start left attached;
-one submitted outside a trace carries none, also under `-X thread_inherit_context=1`. Its lines carry the submitter's
-`trace_id`, its steps name the submitter's span as `parent_span_id`, and its outgoing requests carry the headers above.
-Only OpenTelemetry's context is carried: every other context variable stays as the worker thread has it, and a value
-an item sets persists to the next item on that worker, as without logline.
-
-- Covered are every client that goes through the standard library's `http.client` (`urllib.request`, urllib3,
-  requests, botocore), httpx and httpx2, `Client` and `AsyncClient`, and the opening handshake of a `websockets`
-  client, its asyncio and its sync one, where the host installed them. For httpx and httpx2 that includes custom and
-  in-process transports (`ASGITransport`, `MockTransport`). The `websockets` carrier is proven on websockets 15 to 17,
-  the range logline's tests run; a host on another range is outside it.
-- A request that already carries `traceparent` keeps it, and logline adds nothing to it: a caller's `traceparent` is
-  never paired with the current `tracestate`.
-- A propagator that raises fails the request, as `outgoing_headers()` does.
-- No URL is excluded: third parties receive `traceparent` and `tracestate` too. They carry no user data, but a caller's
-  `traceparent` and its passed-through `tracestate` travel on. A redirect to another host keeps the headers.
-- Not covered are aiohttp, a CONNECT tunnel, urllib3's optional HTTP/2 and `websockets.legacy`. A call through one of
-  them carries the trace only where the host passes `outgoing_headers()` to it.
-- boto3's managed transfers through the CRT transfer client (`awscrt` installed, with `preferred_transfer_client` set to
-  `"crt"`, or left at `"auto"` on an instance `awscrt` counts as optimized) send through a native client that no hook
-  reaches. Choose `preferred_transfer_client="classic"` or set `BOTO_DISABLE_CRT=true`; the classic client is the one
-  that carries the trace.
-- Not carried into the work, each with the host's remedy:
-  - An executor whose class overrides `prepare_context` (`InterpreterPoolExecutor`) and `ProcessPoolExecutor` run
-    items in another interpreter or process: pass `current_traceparent()` as an argument and run the item inside
-    `unit_trace(traceparent)`.
-  - An executor that overrides `submit` without calling it: submit `contextvars.copy_context().run, fn` instead of `fn`.
-  - `multiprocessing.pool.ThreadPool` and `multiprocessing.dummy.Pool` run their own threads without
-    `concurrent.futures`, and take no `context=`: run each task under `contextvars.copy_context().run`, or use a
-    `ThreadPoolExecutor`.
-  - A `threading.Thread` or `threading.Timer` a host or library starts: a thread doing one piece of the caller's work is
-    started with `context=contextvars.copy_context()`.
-  - Under `-X thread_inherit_context=1` a long-lived thread started inside a trace keeps that trace, so its later
-    lines and requests carry it. That includes a done callback (`Future.add_done_callback`), which runs on the worker
-    after its item ends, and work submitted from inside that callback. Start such a thread outside a trace.
-
-`outgoing_headers()` returns the current context as the headers of an outgoing call, an empty dict outside a request,
-a WebSocket session or a turn.
-
-### Spans
-
-What a closing line's `span_id` and `parent_span_id` are is the logging standard's
-[Spans](docs/logging-standard.md#spans).
-
-The current span lives in OpenTelemetry's context, as the trace does; logline keeps no copy of it. A call a host
-makes inside a step carries the step's span, so the callee's request line has the step's `span_id` as its
-`parent_span_id`. That holds for the covered clients ([Outgoing calls](#outgoing-calls)) and for a call that passes
-`outgoing_headers()` or `opentelemetry.propagate.inject`, and for a call a thread pool's work item makes. A
-`websockets` client opened inside a step carries the step's span in its handshake, so the callee's session line has the
-step's `span_id` as its `parent_span_id`.
-
-### A turn on a WebSocket
-
-A WebSocket session runs in one trace, and its turns need their own, each ending with it.
-`unit_trace(traceparent)` runs a block, one turn, in the incoming trace or a new one, and detaches it when the
-block ends, so the session's trace is current again. A valid `traceparent` is continued as it is: the turn has no
-line of its own, so inside it, outside a step, the current span is the sender's. Without a valid one the turn starts
-a new trace with a fresh span. An exception leaves the block
-unchanged, and no later line of the socket carries the failed turn's `trace_id`. `current_traceparent()` returns the
-`traceparent` value for a message: the step's inside a `StepTimer` block, else the turn's (the sender's span for a
-valid incoming value), the session's outside a turn, `None` outside any trace.
-
-The sending side puts the value in the message it sends:
-
-```python
-from logline import current_traceparent, unit_trace
-
-
-async def speak(websocket, text):
-    with unit_trace(None):
-        await websocket.send_json({"text": text, "traceparent": current_traceparent()})
-        ...
-```
-
-The receiving side runs the turn under the value it received, `None` when the message has none or a
-malformed one, which starts a new trace as a request does. The block's own errors leave it with
-the trace ended, so a handler outside the block logs a line with the session's `trace_id`, not the turn's; a host that needs the
-failure line on its turn logs it inside the block:
-
-```python
-async for message in websocket.iter_json():
-    with unit_trace(message.get("traceparent")):
-        try:
-            await handle_turn(message)
-        except Exception:
-            logger.exception("turn_failed")
-            raise
-```
-
-`tracestate` is not carried in a message.
+Which trace an outgoing call and a thread pool's work carry is the
+[host contract](docs/host-contract.md#outgoing-calls).
 
 ## Settings
 
@@ -219,7 +96,7 @@ async for message in websocket.iter_json():
 |---|---|
 | `LOG_LEVEL` | the root level: `debug`, `info`, `warning`, `error` or `critical`, case-insensitive; `info` when unset. Anything else, an empty value included, makes `configure` raise `ValueError` |
 | `SERVICE_VERSION` | the `version` of every line; unset or empty makes it `null` |
-| `OTEL_PROPAGATORS` | read by OpenTelemetry; unset or empty lets `configure` set the global propagator to W3C trace context, anything else leaves it as OpenTelemetry built it; `none` also stops the trace headers on outgoing requests ([Trace context](#trace-context)) |
+| `OTEL_PROPAGATORS` | read by OpenTelemetry; unset or empty lets `configure` set the global propagator to W3C trace context, anything else leaves it as OpenTelemetry built it; `none` also stops the trace headers on outgoing requests ([Trace context](docs/host-contract.md#trace-context)) |
 
 ## The host's duties
 
@@ -385,7 +262,7 @@ Named gaps, each with its owner:
 - `captured(service, *, level=None)` runs a block configured for `service` and yields a thread-safe `LogStream` bound directly to logline's root handler (leaving `sys.stdout` untouched, so capture works cleanly inside fixtures and nested blocks, and lines written from any thread inside the block are captured). Pass `level` (a logging integer or level name such as `"debug"`) to override `LOG_LEVEL` for the block. On exit it restores everything `configured` restores. One `configured` or `captured` block is open at a time per process, apart from nested ones: overlapping blocks in two threads restore the logging out of order.
 - `LogStream` holds captured NDJSON output (and can also wrap existing text, e.g. `LogStream(result.stdout)`) with `.text()`, `.all(*, logger_prefix="")` (only the lines whose `logger` starts with the prefix), `.events(event, *further_events, logger=None)` (the lines of any of the named events, in the order written; `logger` restricts all of them), `.of_logger(logger)`, `.request_lines()`, `.wait_for(event, *, logger=None, count=1, timeout=5.0)`, `await .await_for(...)`, and `.assert_no_secret(secret, *, logger_prefix="")`. A `LogStream` is also a text sink, with `.write(text, /)` and `.flush()`: a host whose entry point calls `configure` itself captures that call's lines with `with configured("notes"), contextlib.redirect_stdout(logs): configure_logging()`, where `logs = LogStream()` and `configured` restores the logging afterwards. Check a secret through `assert_no_secret`, never `secret in logs.text()`: a line writes a non-ASCII character, a double quote, a backslash or a control character as a JSON escape, so the text does not contain such a secret, while `assert_no_secret` matches it as the line escapes it.
 - `parse_lines(text, *, strict=True)` parses NDJSON into `list[LogLine]` (`type LogLine = dict[str, object]`), skipping blank lines and raising `ValueError` on malformed or non-object lines; pass `strict=False` to ignore non-`{` lines in mixed subprocess output. `LogStream(text, strict=False)` takes the same keyword for all its queries, so `LogStream(result.stdout, strict=False).events("app.started")` selects events from mixed output.
-- `configured(service)` calls `configure(service)` writing to `sys.stdout`, and on exit restores the process's logging as it was before: the handlers, filters, level and propagation of the root logger and of the uvicorn, `asyncio`, HTTP client, `logline.request` and capped library loggers (the list under [Never logged](#never-logged)), structlog's configuration and the stdlib logger class its factory installs, the process's and the threads' exception hooks, the unraisable-exception hook and the warning display, OpenTelemetry's global propagator, whether outgoing requests and thread pool work items carry the trace and whether asyncio's failures are coded. Inside the block a covered client's request, and a work item of a thread pool, carries the current trace ([Outgoing calls](#outgoing-calls)), so a test that asserts a request's exact headers sees it. After the block requests and work items carry the trace only if they did before it; the carriers stay on the HTTP clients' methods and on `ThreadPoolExecutor.submit`, which `configured` never reassigns, so a wrapper the host or a library put on one survives.
+- `configured(service)` calls `configure(service)` writing to `sys.stdout`, and on exit restores the process's logging as it was before: the handlers, filters, level and propagation of the root logger and of the uvicorn, `asyncio`, HTTP client, `logline.request` and capped library loggers (the list under [Never logged](#never-logged)), structlog's configuration and the stdlib logger class its factory installs, the process's and the threads' exception hooks, the unraisable-exception hook and the warning display, OpenTelemetry's global propagator, whether outgoing requests and thread pool work items carry the trace and whether asyncio's failures are coded. Inside the block a covered client's request, and a work item of a thread pool, carries the current trace ([Outgoing calls](docs/host-contract.md#outgoing-calls)), so a test that asserts a request's exact headers sees it. After the block requests and work items carry the trace only if they did before it; the carriers stay on the HTTP clients' methods and on `ThreadPoolExecutor.submit`, which `configured` never reassigns, so a wrapper the host or a library put on one survives.
 
 ```python
 from fastapi import FastAPI

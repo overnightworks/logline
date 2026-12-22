@@ -74,7 +74,7 @@ def _span_of_traceparent(traceparent: object) -> str:
 def test_a_step_line_names_its_own_span_and_the_requests_span_as_its_parent(
     capsys: pytest.CaptureFixture[str], path: str
 ) -> None:
-    """SPAN-1, SPAN-2."""
+    """SPAN-1, SPAN-2, CARRY-18."""
     _, lines, _ = serve_requests_answered(capsys, [get(path, traceparent=INCOMING_TRACEPARENT)])
 
     (request,) = lines.request_lines()
@@ -89,6 +89,7 @@ def test_a_step_line_names_its_own_span_and_the_requests_span_as_its_parent(
 def test_a_line_inside_a_work_item_of_the_default_executor_carries_the_requests_trace(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """CARRY-18."""
     _, lines, _ = serve_requests_answered(
         capsys, [get("/step/executor", traceparent=INCOMING_TRACEPARENT)]
     )
@@ -122,7 +123,7 @@ def test_a_request_line_names_its_span_with_the_incoming_span_as_parent_or_null(
 def test_a_step_inside_a_step_names_the_outer_step_as_its_parent_and_hands_on_its_own_span(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """SPAN-2."""
+    """SPAN-2, SPAN-4."""
     _, lines, answers = serve_requests_answered(
         capsys, [get("/span/nested", traceparent=INCOMING_TRACEPARENT)]
     )
@@ -138,6 +139,7 @@ def test_a_step_inside_a_step_names_the_outer_step_as_its_parent_and_hands_on_it
 def test_a_callee_requested_from_inside_a_step_names_the_step_as_its_parent(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """SPAN-4."""
     _, lines, _ = serve_requests_answered(
         capsys, [get("/span/call", traceparent=INCOMING_TRACEPARENT)]
     )
@@ -196,7 +198,7 @@ def test_only_the_closing_lines_carry_the_standards_span_keys(
 def test_a_step_in_a_turn_names_the_senders_span_as_its_parent(
     captured_logs: CapturedLogs, implementation: str
 ) -> None:
-    """SPAN-2."""
+    """SPAN-2, SPAN-4."""
     played = play_turns(captured_logs, implementation, [turn(INCOMING_TRACEPARENT, "step")])
     lines = played.logs
 

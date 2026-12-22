@@ -1,4 +1,7 @@
-"""W3C trace context. OpenTelemetry's context is the one owner of the running request's trace."""
+"""W3C trace context.
+
+OpenTelemetry's context is the one owner of the running request's trace and of its current span.
+"""
 
 import secrets
 from collections.abc import Generator, Iterable
@@ -219,10 +222,10 @@ def current_trace_id() -> str | None:
 def outgoing_headers() -> dict[str, str]:
     """The current context as headers for an outgoing HTTP call, as the global propagator gives it.
 
-    Inside a `StepTimer` block the step's span, else inside a turn the sender's, else the request's
-    or the WebSocket session's. Outside a trace there is no span to hand on: the result is empty
-    under `configure`'s default, and holds only what the global propagator carries beyond a span,
-    such as baggage, under one that carries more.
+    Inside a `StepTimer` block the step's span, else inside a turn the turn's (the sender's span for
+    a valid incoming value), else the request's or the WebSocket session's. Outside a trace there is
+    no span to hand on: the result is empty under `configure`'s default, and holds only what the
+    global propagator carries beyond a span, such as baggage, under one that carries more.
     """
     headers: dict[str, str] = {}
     propagate.inject(headers)
@@ -232,7 +235,7 @@ def outgoing_headers() -> dict[str, str]:
 def current_traceparent() -> str | None:
     """The current trace as a `traceparent` value for a message.
 
-    Inside a `StepTimer` block the step's span, else inside a turn the sender's, outside one the
-    WebSocket session's; None outside a trace.
+    Inside a `StepTimer` block the step's span, else inside a turn the turn's (the sender's span for
+    a valid incoming value), outside one the WebSocket session's; None outside a trace.
     """
     return outgoing_headers().get(TRACEPARENT_HEADER)

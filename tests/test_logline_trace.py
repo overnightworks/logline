@@ -70,6 +70,7 @@ def test_a_malformed_tracestate_member_stays_out_of_every_line_and_keeps_the_tra
 def test_an_incoming_traceparent_gives_every_line_of_the_request_its_trace_id(
     captured_logs: CapturedLogs, path: str, lines_in_the_request: int
 ) -> None:
+    """CARRY-1, CARRY-2."""
     configure("trace-service")
     traceparent = INCOMING_TRACEPARENT
 
@@ -101,6 +102,7 @@ def test_an_incoming_traceparent_gives_every_line_of_the_request_its_trace_id(
 def test_without_a_valid_traceparent_the_request_starts_a_new_trace_with_flags_00(
     captured_logs: CapturedLogs, incoming: dict[str, str]
 ) -> None:
+    """CARRY-3."""
     configure("trace-service")
 
     body = _call("/trace", **incoming)
@@ -140,6 +142,7 @@ def test_the_error_line_of_an_unhandled_exception_carries_the_requests_trace_id(
 
 
 def test_two_requests_without_a_traceparent_get_different_traces() -> None:
+    """CARRY-3."""
     configure("trace-service")
 
     first = _call("/trace")
@@ -151,6 +154,7 @@ def test_two_requests_without_a_traceparent_get_different_traces() -> None:
 def test_outside_a_request_there_is_no_trace_to_hand_on(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """CARRY-20."""
     configure("trace-service")
     _call("/trace")
     capsys.readouterr()
@@ -170,6 +174,7 @@ _WITHOUT_PROPAGATORS = CompositePropagator([])
 def test_with_otel_propagators_unset_no_baggage_is_forwarded_or_continued(
     monkeypatch: pytest.MonkeyPatch, unset: str | None
 ) -> None:
+    """CARRY-4, CARRY-6, CARRY-7."""
     if unset is not None:
         monkeypatch.setenv("OTEL_PROPAGATORS", unset)
     configure("trace-service")
@@ -184,22 +189,25 @@ def test_with_otel_propagators_unset_no_baggage_is_forwarded_or_continued(
 def test_with_trace_context_and_baggage_in_otel_propagators_handler_set_baggage_is_forwarded(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """CARRY-9."""
     monkeypatch.setenv("OTEL_PROPAGATORS", "tracecontext,baggage")
     set_global_textmap(
         CompositePropagator([TraceContextTextMapPropagator(), W3CBaggagePropagator()])
     )
     configure("trace-service")
 
-    body = _call(BAGGAGE_PATH)
+    body = _call(BAGGAGE_PATH, baggage=_INCOMING_BAGGAGE)
 
     for headers in (body["outgoing"], body["injected"]):
         assert HANDLER_BAGGAGE_KEY in headers["baggage"]
+        assert "incoming-key" not in headers["baggage"]
 
 
 @pytest.mark.parametrize("propagators", ["none", "b3", "tracecontext,baggage"])
 def test_with_otel_propagators_set_configure_leaves_the_global_propagator_as_it_was(
     monkeypatch: pytest.MonkeyPatch, propagators: str
 ) -> None:
+    """CARRY-4."""
     monkeypatch.setenv("OTEL_PROPAGATORS", propagators)
     set_global_textmap(_WITHOUT_PROPAGATORS)
 
@@ -209,6 +217,7 @@ def test_with_otel_propagators_set_configure_leaves_the_global_propagator_as_it_
 
 
 def test_configure_takes_the_global_propagator_over_from_another_library_and_twice() -> None:
+    """CARRY-4."""
     set_global_textmap(_WITHOUT_PROPAGATORS)
 
     configure("trace-service")
@@ -221,6 +230,7 @@ def test_configure_takes_the_global_propagator_over_from_another_library_and_twi
 def test_with_otel_propagators_none_a_request_starts_a_new_trace_and_hands_nothing_on(
     captured_logs: CapturedLogs,
 ) -> None:
+    """CARRY-8."""
     configure("trace-service")
 
     body = _call("/trace", traceparent=INCOMING_TRACEPARENT)
@@ -233,6 +243,7 @@ def test_with_otel_propagators_none_a_request_starts_a_new_trace_and_hands_nothi
 def test_a_global_propagator_reading_another_header_than_traceparent_continues_the_trace(
     monkeypatch: pytest.MonkeyPatch, captured_logs: CapturedLogs
 ) -> None:
+    """CARRY-5."""
     monkeypatch.setenv("OTEL_PROPAGATORS", "host-propagator")
     set_global_textmap(SingleHeaderPropagator())
     configure("trace-service")
@@ -246,6 +257,7 @@ def test_a_global_propagator_reading_another_header_than_traceparent_continues_t
 
 @pytest.mark.usefixtures("host_with_otel_propagators_none")
 def test_with_otel_propagators_none_a_unit_starts_a_new_trace_and_hands_nothing_on() -> None:
+    """CARRY-5, CARRY-8."""
     configure("trace-service")
 
     with unit_trace(INCOMING_TRACEPARENT):
@@ -280,7 +292,7 @@ def _sessions_upgraded_with(
 def test_an_incoming_traceparent_on_the_upgrade_gives_the_session_its_trace_id_and_parent_span(
     captured_logs: CapturedLogs, implementation: str
 ) -> None:
-    """SPAN-2."""
+    """SPAN-2, CARRY-1, CARRY-22."""
     upgrade = {
         "traceparent": INCOMING_TRACEPARENT,
         "tracestate": _INCOMING_TRACESTATE,
@@ -315,6 +327,7 @@ def test_an_incoming_traceparent_on_the_upgrade_gives_the_session_its_trace_id_a
 def test_without_a_valid_traceparent_the_session_starts_a_new_trace_with_flags_00(
     captured_logs: CapturedLogs, implementation: str, incoming: dict[str, str]
 ) -> None:
+    """CARRY-3."""
     ((frame, session_line),) = _sessions_upgraded_with(captured_logs, implementation, [incoming])
 
     match = TRACEPARENT_PATTERN.match(str(frame["traceparent"]))
@@ -328,6 +341,7 @@ def test_without_a_valid_traceparent_the_session_starts_a_new_trace_with_flags_0
 def test_two_sessions_without_a_traceparent_get_different_traces(
     captured_logs: CapturedLogs, implementation: str
 ) -> None:
+    """CARRY-3."""
     (_, first), (_, second) = _sessions_upgraded_with(captured_logs, implementation, [{}, {}])
 
     assert first["trace_id"] != second["trace_id"]
@@ -336,6 +350,7 @@ def test_two_sessions_without_a_traceparent_get_different_traces(
 def test_a_turn_that_raises_leaves_the_sessions_trace_on_the_sockets_later_lines(
     captured_logs: CapturedLogs, implementation: str
 ) -> None:
+    """CARRY-23."""
     incoming = INCOMING_TRACEPARENT
 
     played = play_turns(
@@ -365,6 +380,7 @@ def test_a_turn_that_raises_leaves_the_sessions_trace_on_the_sockets_later_lines
 def test_two_turns_carrying_one_traceparent_log_that_trace_id_and_hand_on_the_senders_span(
     captured_logs: CapturedLogs, implementation: str
 ) -> None:
+    """CARRY-24."""
     incoming = INCOMING_TRACEPARENT
 
     played = play_turns(captured_logs, implementation, [turn(incoming), turn(incoming)])
@@ -385,11 +401,13 @@ def test_two_turns_carrying_one_traceparent_log_that_trace_id_and_hand_on_the_se
 def test_a_turn_without_a_valid_traceparent_starts_a_new_trace_with_flags_00(
     captured_logs: CapturedLogs, implementation: str, incoming: str | None
 ) -> None:
+    """CARRY-25."""
     played = play_turns(captured_logs, implementation, [turn(incoming)])
     frames, lines = played.frames, played.turn_lines
 
     match = TRACEPARENT_PATTERN.match(str(frames[0][0]["traceparent"]))
     assert match
     assert lines[0]["trace_id"] == match["trace_id"]
+    assert match["trace_id"] != played.session_line["trace_id"]
     assert int(match["trace_id"], 16) != 0
     assert match["flags"] == "00"
