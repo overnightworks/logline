@@ -98,10 +98,10 @@ class StepTimer:
       in another context than it began in, which is left as it is.
     - A step inside an async generator keeps its span current between two `yield`s, so a call the
       generator makes names the step. The consumer pays for it: its steps between two `yield`s
-      name the generator's step as their parent, and after a `break` the dropped step stays the
-      parent of the consumer's later steps until the unit ends, its line written at garbage
-      collection. Wrap such a generator in `contextlib.aclosing`, so the line is written where the
-      generator is used.
+      name the generator's step as their parent, and after a `break` without `aclosing` the dropped
+      step stays the parent of the consumer's later steps until the unit ends, its line written at
+      garbage collection. Wrap such a generator in `contextlib.aclosing`, so the line is written
+      where the generator is used.
     - `event` is the literal `<noun>.ended` name and `fields` are the step's id fields. The timer
       owns `duration_ms`, `outcome`, `reason`, `first_output_ms`, `error_type`, `span_id` and
       `parent_span_id`: a field of one of these names is dropped, and the line carries them only as
