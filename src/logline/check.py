@@ -3,6 +3,10 @@
 `check` is pure: it parses the text and never imports or runs the checked code. A logger it cannot
 trace to a binding in the same file (one handed in without an annotation, one bound in another
 file) is not judged, and neither is a field given through `**fields` or an `extra=` variable.
+
+The check needs only the standard library, but importing it runs `logline/__init__.py`, so
+`structlog` and `opentelemetry-api` must be installed: a lazy `__init__` would make every public
+name a deferred import, so it stays eager.
 """
 
 import ast
@@ -40,7 +44,7 @@ class Rule(StrEnum):
 
 @dataclass(frozen=True)
 class Finding:
-    """One broken rule at a place: `line` and `column` count from 1."""
+    """One broken rule at a place: `line` and `column` count from 1, the column in characters."""
 
     path: PurePath
     line: int

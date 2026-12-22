@@ -104,8 +104,60 @@ shared fields; the tables of [The record](#the-record) and [Shared fields](#shar
 - JUDGE-1: `logline.check` judges a host's source: a literal event name of the standard's form, no value
   formatted into a message, no field on the deny list and no logging setup of the host's own.
 
-Its rules and what it does not see are the README's
-[Checking a host's source](../README.md#checking-a-hosts-source).
+Quality's gate runs `logline.check` over hosts; which hosts it judges, with which logline tag's rules and whether it
+fails a build are quality's [rules](https://github.com/overnightworks/quality/blob/main/docs/rules.md).
+
+### The check's rules
+
+Decided by the head.
+
+- JUDGE-2: `event_not_literal`: the event of a logging call or of `StepTimer(...)` stands for no string literal,
+  as a formatted text or a name the check cannot resolve does.
+- JUDGE-3: `event_name_shape`: the event of a logging call or of `StepTimer(...)` stands for a literal that does
+  not match `event_name_pattern` in `standard.json`.
+- JUDGE-4: `message_args`: a standard-library logging call passes positional arguments after the event.
+- JUDGE-5: `denied_field`: a denied field is a keyword of a structlog call, `.bind(...)`,
+  `bind_contextvars(...)`, `StepTimer(...)` or `step.add(...)`, or a literal key of an `extra=` dict.
+- JUDGE-6: `own_setup`: the source calls one of `own_setup_calls` in `standard.json`, such as
+  `logging.basicConfig`, or assigns one of its `own_setup_assignments`, such as `sys.excepthook`.
+- JUDGE-7: Setup on a named library logger, such as `addFilter` or `setLevel` on
+  `logging.getLogger("httpx")`, is not `own_setup`.
+- JUDGE-8: `uvicorn_log_config`: `uvicorn.run`, `uvicorn.main.run` or `uvicorn.Config` gets a `log_config` other
+  than `None`, or gets none while none of its options are hidden.
+- JUDGE-9: `uvicorn_log_level`: `uvicorn.run`, `uvicorn.main.run` or `uvicorn.Config` gets a `log_level`.
+- JUDGE-10: `uvicorn_options_hidden`: `uvicorn.run`, `uvicorn.main.run` or `uvicorn.Config` gets a `**` argument,
+  a `*` argument or a positional argument after the app, which hide its options.
+- JUDGE-11: `hand_written_ended`: a logging call writes an event of the standard's form that ends in
+  `closing_event_suffix` (`.ended`), which only `StepTimer` writes with its span.
+- JUDGE-12: A logging call is `debug`, `info`, `warning`, `error`, `exception`, `critical` or `log` on a logger;
+  its event is the first argument, the second for `log`.
+- JUDGE-13: A logger is the `logging` module, a binding from `logging.getLogger`, `structlog.get_logger`,
+  `structlog.stdlib.get_logger` or `.bind(...)`, or a name annotated `logging.Logger` or structlog's
+  `BoundLogger`.
+- JUDGE-14: The check resolves a file's imports, aliases included.
+- JUDGE-15: An event may name a module-level `Final` or `Final[str]` string constant of the file, or a member of
+  its module-level `StrEnum` class assigned a string literal.
+- JUDGE-16: The check judges the literal such a constant or member stands for, its shape and `.ended` suffix, as
+  one written at the call.
+- JUDGE-17: A name an enclosing function binds, one bound twice or without `Final`, an `auto()` member and a
+  constant or member of another file stay `event_not_literal`.
+- JUDGE-18: An event parameter of a function is literal when every call of that function in the file passes it a
+  matching literal, constant or member; the check follows one hop.
+- JUDGE-19: A logging call whose event is a function parameter is `hand_written_ended` when some call of that
+  function in the file passes it such a `.ended` literal.
+
+What the check does not see, so a clean result is not a proof:
+
+- A logger handed in without an annotation, and one bound in another file.
+- An `extra=` given as a variable, and any `**fields`; the record still drops a denied field at runtime.
+- A logging function imported by name, such as `from logging import warning`.
+- An event passed as a keyword (`event=`, `msg=`); only the positional event is read.
+- An annotated or augmented assignment to `sys.excepthook`; only a plain assignment is own setup.
+- A host's own `loop.set_exception_handler`, which wins over logline's coding of asyncio's failures.
+- A parameter reassigned before it is logged; the check judges the literal each caller passes.
+- A `@staticmethod` whose event parameter is called through `self`, which reads as `event_not_literal`, a false
+  positive.
+- The uvicorn command line's `--log-level` in a Dockerfile or Compose file.
 
 ## Shared fields
 
@@ -144,11 +196,12 @@ Decided by the head.
 
 - RECORD-9: `sub` and `ip` are `person` fields of `shared_fields` in `src/logline/standard.json`.
 
-`shared_fields` is an object keyed by field name; each entry has a `type` and a `use`, free text for people with
-inline code and no links, and a `class` only where the field has one. A field has at most one class. The set
-holds `person`, a field whose value identifies or locates a person; `person` wins over any class a later
-addition brings, so a field that is `person` stays `person`. `base_keys` is an object of the same shape for the
-record's keys, without a class.
+- RECORD-11: `shared_fields` is an object keyed by field name; each entry has a `type`, a `use` for people, with
+  inline code and no links, and at most one `class`, present only where the field has one.
+- RECORD-12: `base_keys` is an object of the same shape for the record's keys, without a class.
+
+The class `person` marks a field whose value identifies or locates a person; it wins over any class a later
+addition brings, so a field that is `person` stays `person`.
 
 - **Reader duty:** to refuse every field naming a person, refuse every name whose `class` is `person`.
 - **Reader duty:** the two tables follow the order of the entries in the file; take it as no order.
