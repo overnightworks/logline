@@ -152,6 +152,7 @@ def test_the_request_line_names_how_the_request_ended(
     _, lines = serve_requests(capsys, [get(path, **{"x-secret": "value"})])
 
     (line,) = lines.request_lines()
+    assert line["event"] == "request.ended"
     assert (line["status"], line["outcome"]) == (status, outcome.value)
 
 

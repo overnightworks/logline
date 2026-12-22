@@ -170,6 +170,7 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
 
     logs = captured_logs()
     (line,) = session_lines(logs)
+    assert line["event"] == "websocket.ended"
     assert session.expected.items() <= line.items()
     allowed = {
         *BASE_KEYS,
