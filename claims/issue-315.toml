@@ -1,7 +1,0 @@
-claim_id = "c329487a161040e7add1c99c41bf6878"
-agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
-role = "builder"
-base = "d39ced5172783a0e16ce56239d3bf3f0b7c45fcc"
-branch = "claude/issue-315-correct-code-the-check-reads-as-a-breach"
-scope = ["docs/logging-standard.md", "src/logline/check.py", "tests/test_check.py"]
-opened_commit = "15f371cc912d5e84a91a3ea960a684fe094e05ac"
