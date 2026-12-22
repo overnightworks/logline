@@ -1,7 +1,0 @@
-claim_id = "cd7e57b0f09e426491a21bd263b7edca"
-agent = "Claude 9893e540-2c6b-4281-a76f-308f9e6b4881"
-role = "builder"
-base = "9be360ba9e0074508f59e3f62e38fec39675f620"
-branch = "claude/issue-293-a-release-refuses-a-version-the-source-d"
-scope = [".github/workflows/release.yml"]
-opened_commit = "a3787566678850c817714b9dbdf711d8be77edd0"
