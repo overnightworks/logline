@@ -180,14 +180,16 @@ def _with_botocore(url: str, headers: Headers) -> None:
     client.head_bucket(Bucket="a-bucket")
 
 
-def _with_httpx_family(client_module: ModuleType) -> tuple[Call, Call]:
+def with_httpx_family(client_module: ModuleType, **client_options: object) -> tuple[Call, Call]:
+    """The `Client` and the `AsyncClient` call of `client_module`, built with `client_options`."""
+
     def sync(url: str, headers: Headers) -> None:
-        with client_module.Client() as client:
+        with client_module.Client(**client_options) as client:
             client.get(url, headers=headers)
 
     def asynchronous(url: str, headers: Headers) -> None:
         async def call() -> None:
-            async with client_module.AsyncClient() as client:
+            async with client_module.AsyncClient(**client_options) as client:
                 await client.get(url, headers=headers)
 
         asyncio.run(call())
@@ -195,8 +197,8 @@ def _with_httpx_family(client_module: ModuleType) -> tuple[Call, Call]:
     return sync, asynchronous
 
 
-_HTTPX_CALL, _HTTPX_ASYNC_CALL = _with_httpx_family(httpx)
-_HTTPX2_CALL, _HTTPX2_ASYNC_CALL = _with_httpx_family(httpx2)
+_HTTPX_CALL, _HTTPX_ASYNC_CALL = with_httpx_family(httpx)
+_HTTPX2_CALL, _HTTPX2_ASYNC_CALL = with_httpx_family(httpx2)
 
 
 def _websocket_url(url: str) -> str:
