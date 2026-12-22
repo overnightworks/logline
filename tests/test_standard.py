@@ -3,7 +3,7 @@ import pytest
 from logline.process_failures import PROCESS_CRASHED, THREAD_CRASHED
 from logline.request import REQUEST_EVENT
 from logline.standard import EVENT_NAME_PATTERN
-from tests.support.standard import BASE_KEY_ENTRIES, SHARED_FIELD_ENTRIES
+from tests.support.standard_file import RULES
 
 
 @pytest.mark.parametrize(
@@ -28,7 +28,7 @@ def _is_prose_without_links(use: str) -> bool:
 
 def test_each_shared_field_states_its_type_its_use_and_at_most_one_class() -> None:
     """RECORD-11."""
-    for name, entry in SHARED_FIELD_ENTRIES.items():
+    for name, entry in RULES["shared_fields"].items():
         assert {"type", "use"} <= entry.keys() <= {"type", "use", "class"}, name
         assert all(isinstance(value, str) for value in entry.values()), name
         assert _is_prose_without_links(entry["use"]), name
@@ -36,7 +36,7 @@ def test_each_shared_field_states_its_type_its_use_and_at_most_one_class() -> No
 
 def test_each_base_key_states_its_type_and_its_use_without_a_class() -> None:
     """RECORD-12."""
-    for name, entry in BASE_KEY_ENTRIES.items():
+    for name, entry in RULES["base_keys"].items():
         assert entry.keys() == {"type", "use"}, name
         assert all(isinstance(value, str) for value in entry.values()), name
         assert _is_prose_without_links(entry["use"]), name
