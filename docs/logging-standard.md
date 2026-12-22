@@ -141,10 +141,10 @@ Decided by the head.
   one written at the call.
 - JUDGE-17: A name stands for no constant or member where an enclosing function binds it, when it is bound twice
   or without `Final`, as an `auto()` member or from another file.
-- JUDGE-18: An event parameter counts as literal when the file calls its function and every such call passes it a
-  matching literal, constant or member; the check follows one hop.
+- JUDGE-18: An event parameter counts as literal when the file calls its function, by name or on an instance
+  only, and every such call passes it a matching literal, constant or member; the check follows one hop.
 - JUDGE-19: A logging call whose event is a function parameter is `hand_written_ended` when some call of that
-  function in the file passes it such a `.ended` literal.
+  function in the file, by name or on an instance, passes it such a `.ended` literal.
 
 What the check does not see, so a clean result is not a proof:
 
@@ -158,6 +158,9 @@ What the check does not see, so a clean result is not a proof:
 - A parameter reassigned before it is logged; the check judges the literal each caller passes.
 - A `@staticmethod` whose event parameter is called through `self`, which reads as `event_not_literal`, a false
   positive.
+- An instance method or `@staticmethod` called through its class with the event by position, such as
+  `Worker.note(worker, "turn.ended")`: the check reads the wrong argument, so the parameter reads as
+  `event_not_literal` and its `.ended` literal goes unreported.
 - The uvicorn command line's `--log-level` in a Dockerfile or Compose file.
 
 ## Shared fields
