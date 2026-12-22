@@ -203,7 +203,7 @@ Known gaps:
 
 - A host that catches an exception outside the block and keeps the connection stacks the next request's trace
   on the stale one. The standard library closes the connection after `handle_error`, and a pool worker detaches
-  the context its [work item](../README.md#outgoing-calls) ran in.
+  the context its [work item](../README.md#outgoing-calls) ran in, so neither is affected.
 - `handle_error` is reached by an `Exception` only. Another `BaseException` ends the handler thread, and
   `configure`'s hook writes `thread.crashed` beside the `cancelled` request line, without a `trace_id`: time
   joins them only approximately. `SystemExit` writes no `thread.crashed`.
