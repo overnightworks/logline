@@ -1,2 +1,8 @@
 [gate]
 mandatory_jobs = ["checks", "lowest-direct"]
+
+[[dead.library]]
+module = "logline"
+item = "overnightworks/quality#1264"
+date = 2026-12-07
+reason = "The repositories aco, agents, board, hopin, personas, presentator, quality, skat, songmaker, speech, tandem, video and webauth import logline."
