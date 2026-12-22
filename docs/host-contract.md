@@ -56,7 +56,7 @@ The operator ruled SOCKET-1 and SOCKET-2; no other sentence of this section is r
   without an answer.
 - SOCKET-6: `status` is the HTTP status the client got: the denial response's, 403 for a close before accept,
   500 when the app raised or returned before answering.
-- SOCKET-7: `close_code` is the code of either side's close message, `null` when none was seen, as for an
+- SOCKET-7: `close_code` is the code of the last close message of either side, `null` when none was seen, as for an
   upgrade that was not accepted.
 - SOCKET-8: `route`, `sub` and `ip` read as on a request line, and `set_route`, `set_sub` and `set_client_ip`
   set them.
