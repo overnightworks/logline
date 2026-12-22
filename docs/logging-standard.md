@@ -150,6 +150,10 @@ What the check does not see, so a clean result is not a proof:
 
 - A logger handed in without an annotation, and one bound in another file.
 - A logger copied from another name, such as `self._log = log`, unless the new name is annotated as a logger.
+- An `Optional[logging.Logger]` annotation; the `logging.Logger | None` form is read.
+- `step.add(...)` on a timer the file does not bind from `StepTimer(...)`, such as one received as a parameter.
+- A `Final` constant or `StrEnum` class declared inside a module-level statement such as `if`; an event that
+  names it stays `event_not_literal`.
 - An `extra=` given as a variable, and any `**fields`; the record still drops a denied field at runtime.
 - A logging function imported by name, such as `from logging import warning`.
 - An event passed as a keyword (`event=`, `msg=`); only the positional event is read.
