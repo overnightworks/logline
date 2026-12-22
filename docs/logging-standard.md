@@ -116,7 +116,7 @@ Decided by the head.
 - JUDGE-3: `event_name_shape`: the event of a logging call or of `StepTimer(...)` stands for a literal that does
   not match `event_name_pattern` in `standard.json`.
 - JUDGE-4: `message_args`: a standard-library logging call passes positional arguments after the event.
-- JUDGE-5: `denied_field`: a denied field is a keyword of a structlog call, `.bind(...)`,
+- JUDGE-5: `denied_field`: a denied field is a keyword of a structlog call, `.bind(...)` on a logger,
   `bind_contextvars(...)`, `StepTimer(...)` or `step.add(...)`, or a literal key of an `extra=` dict.
 - JUDGE-6: `own_setup`: the source calls one of `own_setup_calls` in `standard.json`, such as
   `logging.basicConfig`, or assigns one of its `own_setup_assignments`, such as `sys.excepthook`.
@@ -132,9 +132,10 @@ Decided by the head.
 - JUDGE-12: A logging call is `debug`, `info`, `warning`, `error`, `exception`, `critical` or `log` on a logger;
   its event is the first argument, the second for `log`.
 - JUDGE-13: A logger is the `logging` module, a result of `logging.getLogger`, `structlog.get_logger`,
-  `structlog.stdlib.get_logger` or `.bind(...)`, a name assigned such a result directly, or a name with an
-  unquoted annotation of `logging.Logger` or structlog's `BoundLogger`.
-- JUDGE-14: The check resolves a file's imports, aliases included.
+  `structlog.stdlib.get_logger` or `.bind(...)` on a logger, a name assigned such a result directly, or a name
+  with an unquoted annotation of `logging.Logger` or structlog's `BoundLogger`.
+- JUDGE-14: The check resolves a file's imports, aliases included. A relative import names no standard-library or
+  third-party module: `from . import logging` is not the `logging` module.
 - JUDGE-15: An event may name a module-level `Final` or `Final[str]` (from `typing` or `typing_extensions`) string
   constant of the file, or a member of its module-level `StrEnum` class assigned a string literal.
 - JUDGE-16: The check judges the literal such a constant or member stands for, its shape and `.ended` suffix, as
@@ -144,13 +145,37 @@ Decided by the head.
 - JUDGE-18: An event parameter counts as literal when the file calls its function, by name or on an instance
   only, and every such call passes it a matching literal, constant or member; the check follows one hop.
 - JUDGE-19: A logging call whose event is a function parameter is `hand_written_ended` when some call of that
-  function in the file, by name or on an instance, passes it such a `.ended` literal.
+  function in the file, read as for JUDGE-18, passes it such a `.ended` literal.
+- JUDGE-20: A `@staticmethod` called through its class counts for JUDGE-18 too, its arguments read from its
+  first parameter.
+- JUDGE-21: The logging call of an event parameter may stand in a nested function that does not bind the name.
+- JUDGE-22: Where a file imports a name both relatively and absolutely, in any scope, the absolute import counts
+  for the whole file.
+
+Correct code the check still finds, each with its rewrite:
+
+- Calls are counted by the function's name alone, so a method of the same name in a second class counts too: its
+  non-literal argument reads as `event_not_literal` where the first one logs, its `.ended` literal as
+  `hand_written_ended`. Give the two methods different names.
+- A name that is a logger anywhere in the file is one everywhere in it, `self.` and `cls.` set aside, so another
+  class's `self.log.error("Name is missing")` on an object that is no logger is judged. Give that object another
+  name.
+- A parameter's default is not read: `def f(event="job.accepted")` called as `f()` is `event_not_literal`. Drop
+  the default and pass the literal in the call.
+- A helper that logs its event parameter is `event_not_literal` when only other files call it, or when the event
+  reaches it through a second function's parameter. Let the helper build the fields, and write the logging call
+  with its literal event in the caller.
+- An instance method called through its class (`Worker.note(worker, "job.accepted")`) is read one place off, so
+  a literal passed by position is `event_not_literal`. Call it on the instance.
 
 What the check does not see, so a clean result is not a proof:
 
 - A logger handed in without an annotation, and one bound in another file.
 - A logger bound by an assignment expression, as in `if (log := logging.getLogger()):`.
 - A logger copied from another name, such as `self._log = log`, unless the new name is annotated as a logger.
+- `.bind(...)` on a logger the check does not trace, as on those above or on the result of `.new(...)`,
+  `.unbind(...)` or `.try_unbind(...)`: neither a denied field in it nor the lines of its result; the record
+  still drops the field at runtime.
 - An `Optional[logging.Logger]` annotation; the `logging.Logger | None` form is read.
 - `step.add(...)` on a timer the file does not bind from `StepTimer(...)`, such as one received as a parameter.
 - A `Final` constant or `StrEnum` class declared inside a module-level statement such as `if`; an event that
@@ -161,9 +186,8 @@ What the check does not see, so a clean result is not a proof:
 - An annotated or augmented assignment to `sys.excepthook`; only a plain assignment is own setup.
 - A host's own `loop.set_exception_handler`, which wins over logline's coding of asyncio's failures.
 - A parameter reassigned before it is logged; the check judges the literal each caller passes.
-- A `@staticmethod` called on an instance (`self.note(...)`, `worker.note(...)`) or through its class, and an
-  instance method called through its class, have their arguments read one place off when the event is passed by
-  position: a literal event can read as `event_not_literal`, and a `.ended` literal goes unreported.
+- A `.ended` literal passed by position to an instance method called through its class, since its arguments are
+  read one place off.
 - The uvicorn command line's `--log-level` in a Dockerfile or Compose file.
 
 ## Shared fields

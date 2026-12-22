@@ -118,6 +118,17 @@ def _is_hand_written_ended(text: str | None) -> bool:
     return _is_matching(text) and str(text).endswith(CLOSING_EVENT_SUFFIX)
 
 
+def _unbound(node: ast.expr) -> ast.expr:
+    """What the `.bind(...)` calls of an expression are made on; any other expression is itself."""
+    while (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "bind"
+    ):
+        node = node.func.value
+    return node
+
+
 def _count_at(counters: dict[bool, Counter[int]], position: int, *, is_method: bool) -> int:
     """The calls counted at a parameter position; a bound method call shifts its index by one."""
     return sum(
@@ -198,6 +209,7 @@ class _Judge:
         self._imports: dict[str, str] = {}
         self._loggers: dict[str, _Kind] = {}
         self._timers: set[str] = set()
+        self._bound_from: defaultdict[str | None, list[tuple[str, ast.expr]]] = defaultdict(list)
         self._constants: dict[str, str] = {}
         self._function_bindings: dict[ast.AST, set[str]] = {}
         self._calls_by_name: defaultdict[str, _CallsOfName] = defaultdict(
@@ -213,6 +225,7 @@ class _Judge:
         for node in ast.walk(tree):
             self._read_binding(node)
             self._read_call_name(node)
+        self._trace_bound_names()
 
     def rows(self) -> Iterator[_Row]:
         for node in ast.walk(self._tree):
@@ -231,9 +244,18 @@ class _Judge:
                 else:
                     root = alias.name.split(".")[0]
                     self._imports[root] = root
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            for alias in node.names:
-                self._imports[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+        elif isinstance(node, ast.ImportFrom):
+            self._read_from_import(node)
+
+    def _read_from_import(self, node: ast.ImportFrom) -> None:
+        # The leading dots keep a relative import from naming a standard or third-party module.
+        module = "." * node.level + (node.module or "")
+        for alias in node.names:
+            name = alias.asname or alias.name
+            # One map serves every scope of the file, so a relative import never displaces
+            # the absolute import another scope reads the name by.
+            if not (node.level and name in self._imports):
+                self._imports[name] = f"{module}.{alias.name}"
 
     def _read_constants(self) -> None:
         """Index the module-level names that stand for one string literal: a `Final` constant and
@@ -279,12 +301,18 @@ class _Judge:
         dotted = _dotted(node)
         if dotted is None or dotted not in self._constants:
             return None
-        function = self._enclosing_function(node)
-        while function is not None:
-            if dotted.partition(".")[0] in self._bindings_of(function):
-                return None
-            function = self._enclosing_function(function)
+        if self._binding_function(node, dotted.partition(".")[0]) is not None:
+            return None
         return self._constants[dotted]
+
+    def _binding_function(
+        self, node: ast.AST, name: str
+    ) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
+        """The innermost function around `node` that binds `name`."""
+        function = self._enclosing_function(node)
+        while function is not None and name not in self._bindings_of(function):
+            function = self._enclosing_function(function)
+        return function
 
     def _bindings_of(self, function: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
         if function not in self._function_bindings:
@@ -301,31 +329,43 @@ class _Judge:
 
     def _read_binding(self, node: ast.AST) -> None:
         if isinstance(node, ast.Assign):
-            kind = self._factory_kind(node.value)
             for target in node.targets:
-                self._bind(target, kind, self._is_step_timer(node.value))
+                self._bind_value(target, node.value)
         elif isinstance(node, ast.AnnAssign):
             kind = self._annotation_kind(node.annotation)
-            if kind is None and node.value is not None:
-                kind = self._factory_kind(node.value)
-            timer = node.value is not None and self._is_step_timer(node.value)
-            self._bind(node.target, kind, timer)
+            if kind is not None:
+                self._bind_logger(self._key(node.target), kind)
+            elif node.value is not None:
+                self._bind_value(node.target, node.value)
         elif isinstance(node, ast.arg) and node.annotation is not None:
-            self._bind_key(node.arg, self._annotation_kind(node.annotation), False)
+            self._bind_logger(node.arg, self._annotation_kind(node.annotation))
         elif isinstance(node, ast.withitem) and node.optional_vars is not None:
-            kind = self._factory_kind(node.context_expr)
-            self._bind(node.optional_vars, kind, self._is_step_timer(node.context_expr))
+            self._bind_value(node.optional_vars, node.context_expr)
 
-    def _bind(self, target: ast.expr, kind: _Kind | None, is_timer: bool) -> None:
+    def _bind_value(self, target: ast.expr, value: ast.expr) -> None:
         key = self._key(target)
-        if key is not None:
-            self._bind_key(key, kind, is_timer)
-
-    def _bind_key(self, key: str, kind: _Kind | None, is_timer: bool) -> None:
-        if kind is not None:
-            self._loggers[key] = kind
-        if is_timer:
+        if key is None:
+            return
+        if self._is_step_timer(value):
             self._timers.add(key)
+        source = _unbound(value)
+        if isinstance(source, ast.Call):
+            self._bind_logger(key, self._logger_kind(value))
+        elif source is not value:
+            self._bound_from[self._key(source)].append((key, value))
+
+    def _bind_logger(self, key: str | None, kind: _Kind | None) -> None:
+        if key is not None and kind is not None:
+            self._loggers[key] = kind
+
+    def _trace_bound_names(self) -> None:
+        """A name assigned `.bind(...)` of a logger is one too, wherever that logger is bound."""
+        traced = [source for source in self._bound_from if source in self._loggers]
+        while traced:
+            for target, value in self._bound_from.pop(traced.pop(), ()):
+                if target not in self._loggers:
+                    self._bind_logger(target, self._logger_kind(value))
+                    traced.append(target)
 
     @staticmethod
     def _key(node: ast.expr) -> str | None:
@@ -348,11 +388,7 @@ class _Judge:
         resolved = self._resolve(annotation)
         return None if resolved is None else _ANNOTATION_KINDS.get(resolved)
 
-    def _factory_kind(self, node: ast.expr) -> _Kind | None:
-        if not isinstance(node, ast.Call):
-            return None
-        if isinstance(node.func, ast.Attribute) and node.func.attr == "bind":
-            return _Kind.STRUCTLOG
+    def _factory_kind(self, node: ast.Call) -> _Kind | None:
         resolved = self._resolve(node.func)
         if resolved in _STDLIB_FACTORIES:
             return _Kind.STDLIB
@@ -361,12 +397,14 @@ class _Judge:
         return None
 
     def _logger_kind(self, receiver: ast.expr) -> _Kind | None:
-        if isinstance(receiver, ast.Call):
-            return self._factory_kind(receiver)
-        key = self._key(receiver)
-        if key in self._loggers:
-            return self._loggers[key]
-        return _Kind.STDLIB if self._resolve(receiver) == "logging" else None
+        source = _unbound(receiver)
+        if isinstance(source, ast.Call):
+            kind = self._factory_kind(source)
+        elif (key := self._key(source)) in self._loggers:
+            kind = self._loggers[key]
+        else:
+            kind = _Kind.STDLIB if self._resolve(source) == "logging" else None
+        return kind if source is receiver or kind is None else _Kind.STRUCTLOG
 
     def _is_step_timer(self, node: ast.expr) -> bool:
         return isinstance(node, ast.Call) and self._resolve(node.func) in _STEP_TIMERS
@@ -389,7 +427,9 @@ class _Judge:
         if not isinstance(call.func, ast.Attribute):
             return
         method, receiver = call.func.attr, call.func.value
-        if method == "bind" or (method == "add" and self._is_timer(receiver)):
+        if (method == "bind" and self._logger_kind(receiver) is not None) or (
+            method == "add" and self._is_timer(receiver)
+        ):
             yield from _field_rows(call.keywords)
         elif method in _LOG_METHODS:
             kind = self._logger_kind(receiver)
@@ -435,7 +475,7 @@ class _Judge:
         """The function, the position and whether it is a method, when `event` is its parameter."""
         if not isinstance(event, ast.Name):
             return None
-        function = self._enclosing_function(event)
+        function = self._binding_function(event, event.id)
         if function is None:
             return None
         parameters = function.args
@@ -443,7 +483,9 @@ class _Judge:
         keyword_only = [argument.arg for argument in parameters.kwonlyargs]
         if event.id not in (*positional, *keyword_only):
             return None
-        is_method = isinstance(self._parents.get(function), ast.ClassDef)
+        is_method = isinstance(self._parents.get(function), ast.ClassDef) and not any(
+            self._resolve(decorator) == "staticmethod" for decorator in function.decorator_list
+        )
         position = positional.index(event.id) if event.id in positional else None
         return function, position, is_method
 
@@ -507,6 +549,8 @@ def _names_bound_by(node: ast.AST) -> Iterator[str]:
     elif isinstance(node, ast.Import | ast.ImportFrom):
         for alias in node.names:
             yield alias.asname or alias.name.partition(".")[0]
+    elif isinstance(node, ast.Global):
+        yield from node.names
     elif isinstance(node, ast.ExceptHandler | ast.MatchAs | ast.MatchStar):
         if node.name is not None:
             yield node.name

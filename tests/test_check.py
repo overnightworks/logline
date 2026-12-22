@@ -131,7 +131,7 @@ _BINDING_CASES = [
     ),
     case(
         "annotation of another type",
-        'def run(log: object, count: int):\n    log.info("Bad")\n',
+        'total: int\n\ndef run(log: object, count: int):\n    log.info("Bad")\n',
     ),
     case(
         "string annotation is not read",
@@ -142,6 +142,79 @@ _BINDING_CASES = [
         'log = make()\nlog.info("Bad")\nother = 3\n',
     ),
     case("relative import is not resolved", "from .x import getLogger\nlog = getLogger()\n"),
+    case(
+        "the package's own logging module is not the standard library's",
+        'from . import logging\nlogging.error("Name is missing")\n',
+    ),
+    case(
+        "a parent package's logging module is not the standard library's",
+        'from .. import logging\nlog = logging.getLogger("x")\nlog.error("Name is missing")\n',
+    ),
+    case(
+        "a relative import in a function leaves the file's logging judged",
+        "import logging\n\ndef other():\n    from . import logging\n\n"
+        'logging.info("Name is missing")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
+        "a relative import for type checking leaves the file's logging judged",
+        "import logging\nfrom typing import TYPE_CHECKING\n\n"
+        "if TYPE_CHECKING:\n    from . import logging\n\n"
+        'logging.info("Name is missing")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
+        "a relative import ahead of the absolute one leaves the file's logging judged",
+        "from . import logging\n\ndef other():\n    import logging\n\n"
+        '    logging.info("Name is missing")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
+        "a relative import ahead of the absolute from-import leaves its logger judged",
+        "from . import getLogger\n\ndef other():\n    from logging import getLogger\n\n"
+        '    getLogger().info("Bad")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
+        "a relative import ahead of the aliased absolute one leaves its logger judged",
+        'from . import lg\n\ndef other():\n    import logging as lg\n\n    lg.info("Bad")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
+        "a relative import in a function leaves the file's own setup found",
+        "import sys\n\ndef other():\n    from . import sys\n\nsys.excepthook = None\n",
+        Rule.OWN_SETUP,
+    ),
+    case(
+        "bind on another object gives no logger",
+        'bound = form.bind(data)\nbound.error("Name is missing")\n'
+        'form.bind(data).error("Name is missing")\n',
+    ),
+    case(
+        "bind on a logger handed in without an annotation is not seen",
+        'def run(log):\n    bound = log.bind(order_id=1)\n    bound.info("Bad")\n',
+    ),
+    case(
+        "bind result of an annotated parameter is a logger",
+        "import structlog\n\ndef run(log: structlog.stdlib.BoundLogger):\n"
+        '    bound = log.bind(order_id=1)\n    bound.info("Bad")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
+        "annotated logger rebound to its bind result",
+        "import structlog\n\ndef run(log: structlog.stdlib.BoundLogger):\n"
+        '    log = log.bind(order_id=1)\n    log.info("Bad")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
+        "bind results are loggers whatever the order of the bindings",
+        "import structlog\n\nclass Worker:\n    def run(self):\n"
+        "        second = self.first.bind(order_id=1)\n"
+        '        second.info("Bad")\n\n'
+        "    def open(self):\n        self.first = self.log.bind(order_id=1)\n\n"
+        "    def __init__(self):\n        self.log = structlog.get_logger()\n",
+        Rule.EVENT_NAME_SHAPE,
+    ),
     case(
         "with item that is no logger",
         'with open("x") as handle, lock:\n    handle.info("Bad")\n',
@@ -251,6 +324,43 @@ _HOP_CASES = [
         "async function",
         STDLIB + 'async def note(event):\n    logger.info(event)\n\nnote("turn.arrived")\n',
     ),
+    case(
+        "static method called through self and through its class",
+        STDLIB + "class Worker:\n    @staticmethod\n    def note(event):\n"
+        "        logger.info(event)\n\n"
+        '    def run(self):\n        self.note("turn.arrived")\n'
+        '        Worker.note("turn.failed")\n',
+    ),
+    case(
+        "static method passed a variable",
+        STDLIB + "class Worker:\n    @staticmethod\n    def note(event):\n"
+        "        logger.info(event)\n\n"
+        "    def run(self):\n        self.note(name)\n",
+        Rule.EVENT_NOT_LITERAL,
+    ),
+    case(
+        "parameter logged inside a nested function",
+        STDLIB + "def note(event):\n    def send():\n        logger.info(event)\n\n"
+        '    send()\n\nnote("turn.arrived")\n',
+    ),
+    case(
+        "nested function with its outer function passed a variable",
+        STDLIB + "def note(event):\n    def send():\n        logger.info(event)\n\n"
+        "    send()\n\nnote(name)\n",
+        Rule.EVENT_NOT_LITERAL,
+    ),
+    case(
+        "nested function that rebinds the outer parameter",
+        STDLIB + "def note(event):\n    def send():\n        event = name\n"
+        '        logger.info(event)\n\n    send()\n\nnote("turn.arrived")\n',
+        Rule.EVENT_NOT_LITERAL,
+    ),
+    case(
+        "nested function that declares the outer parameter's name global",
+        STDLIB + "def note(event):\n    def send():\n        global event\n"
+        '        logger.info(event)\n\n    send()\n\nnote("turn.arrived")\n',
+        Rule.EVENT_NOT_LITERAL,
+    ),
 ]
 
 _MESSAGE_ARGUMENT_CASES = [
@@ -277,6 +387,20 @@ _DENIED_FIELD_CASES = [
     case("splatted fields are not read", _STRUCTLOG + 'log.info("a.b", **fields)\n'),
     case("bind keyword", _STRUCTLOG + "log.bind(path=1)\n", Rule.DENIED_FIELD),
     case("bind allowed keyword", _STRUCTLOG + "log.bind(order_id=1)\n"),
+    case(
+        "bind keyword on a bound logger",
+        _STRUCTLOG + "bound = log.bind(order_id=1)\nbound.bind(path=1)\n",
+        Rule.DENIED_FIELD,
+    ),
+    case(
+        "bind keyword in a chain",
+        _STRUCTLOG + "log.bind(order_id=1).bind(path=1)\n",
+        Rule.DENIED_FIELD,
+    ),
+    case(
+        "bind of something that is no logger",
+        "import inspect\ninspect.signature(fn).bind(path=p)\ntemplate.bind(text=t)\n",
+    ),
     case(
         "bind_contextvars keyword",
         "from structlog.contextvars import bind_contextvars\nbind_contextvars(prompt=1)\n",
@@ -379,6 +503,19 @@ _HAND_WRITTEN_ENDED_CASES = [
         "ended parameter of a method",
         STDLIB + "class Worker:\n    def note(self, event):\n        logger.info(event)\n"
         '    def run(self):\n        self.note("turn.ended")\n',
+        _ENDED,
+    ),
+    case(
+        "ended literal passed to a static method",
+        STDLIB + "class Worker:\n    @staticmethod\n    def note(event):\n"
+        "        logger.info(event)\n"
+        '    def run(self):\n        self.note("turn.ended")\n',
+        _ENDED,
+    ),
+    case(
+        "ended parameter logged inside a nested function",
+        STDLIB + "def note(event):\n    def send():\n        logger.info(event)\n\n"
+        '    send()\n\nnote("turn.ended")\n',
         _ENDED,
     ),
     case(
@@ -535,7 +672,8 @@ _UVICORN_CASES = [
 )
 def test_a_source_breaks_exactly_the_rows_its_rule_names(source: str, expected: list[Rule]) -> None:
     """JUDGE-1, JUDGE-2, JUDGE-3, JUDGE-4, JUDGE-5, JUDGE-6, JUDGE-7, JUDGE-8, JUDGE-9, JUDGE-10,
-    JUDGE-11, JUDGE-12, JUDGE-13, JUDGE-14, JUDGE-15, JUDGE-16, JUDGE-17, JUDGE-18, JUDGE-19.
+    JUDGE-11, JUDGE-12, JUDGE-13, JUDGE-14, JUDGE-15, JUDGE-16, JUDGE-17, JUDGE-18, JUDGE-19,
+    JUDGE-20, JUDGE-21, JUDGE-22.
     """
     assert rules(source) == expected
 
