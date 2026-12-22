@@ -220,6 +220,19 @@ def test_a_step_in_a_turn_without_a_valid_traceparent_names_the_turns_fresh_span
 
 
 @pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
+def test_a_step_in_a_session_outside_a_turn_names_the_sessions_span_as_its_parent(
+    captured_logs: CapturedLogs, implementation: str
+) -> None:
+    """SPAN-2."""
+    played = play_turns(captured_logs, implementation, [turn(None, "step-after")])
+    lines = played.logs
+
+    (step,) = lines.of_logger(STEP_LOGGER)
+    (session,) = session_lines(lines)
+    assert (step["trace_id"], step["parent_span_id"]) == (session["trace_id"], session["span_id"])
+
+
+@pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
 def test_a_step_closed_in_another_turn_keeps_its_own_trace(
     captured_logs: CapturedLogs, implementation: str
 ) -> None:

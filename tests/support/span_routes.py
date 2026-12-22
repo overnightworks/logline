@@ -112,7 +112,8 @@ def _add_turn_route(app: FastAPI) -> None:
     A message is a turn that logs to `TURN_LOGGER` and sends one frame from inside its trace
     and one from after it. `log` only logs, `step` runs a step and sends the step's span in the
     frame from inside; `enter` enters a step the socket keeps, `exit` ends it in a later turn,
-    and `exit-then-step` ends it and then runs a step in that same turn. A turn with a `failure`
+    and `exit-then-step` ends it and then runs a step in that same turn. `step-after` runs a step in
+    the session after the turn has ended, outside any turn. A turn with a `failure`
     raises `RuntimeError(failure)` from inside its trace; the frame from after it says whether
     the exception the host caught is the one raised.
     """
@@ -130,7 +131,7 @@ def _add_turn_route(app: FastAPI) -> None:
                     logger.info("inside the turn")
                     inside = current_traceparent()
                     match message["do"]:
-                        case "log":
+                        case "log" | "step-after":
                             pass
                         case "step":
                             async with _step():
@@ -151,6 +152,9 @@ def _add_turn_route(app: FastAPI) -> None:
                         raise failure
             except RuntimeError as caught:
                 answer = {"raised": str(caught), "same": caught is failure}
+            if message["do"] == "step-after":
+                async with _step():
+                    pass
             logger.info("after the turn")
             await websocket.send_json({"traceparent": current_traceparent(), **answer})
 
