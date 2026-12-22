@@ -210,7 +210,7 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     assert not absent_events & {str(event) for event in server_events}
 
 
-# The legacy implementation answers a receive after the app's close with 1005, not the client's code.
+# Legacy websockets answers a receive after the app's close with 1005, not the client's code.
 @pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
 def test_a_disconnect_received_after_the_apps_close_gives_the_close_code(
     captured_logs: CapturedLogs, implementation: str
