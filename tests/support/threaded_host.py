@@ -9,7 +9,7 @@ import pytest
 
 from logline import RequestLine, StepTimer, configure, unit_trace
 from logline.testing import LogStream
-from tests.support.apps import CANCELLED_PATH, HOST_CLIENT_IP, HOST_ROUTE, SUB, UNAVAILABLE_PATH
+from tests.support.apps import CANCELLED_PATH, HOST_ROUTE, UNAVAILABLE_PATH
 from tests.support.outgoing_clients import A_CALLERS_TRACEPARENT
 from tests.support.serving import Call
 from tests.support.serving_in_a_thread import serving_in_a_thread
@@ -22,7 +22,7 @@ OK_PATH = "/ok"
 REFUSED_PATH = "/refused"
 RAISES_PATH = "/raises"
 NO_STATUS_PATH = "/no-status"
-IDENTITY_PATH = "/identity"
+ROUTED_PATH = "/routed"
 LOGGING_PATH = "/logging"
 ENDED_EARLY_PATH = "/ended-early"
 STEP_PATH = "/step"
@@ -72,9 +72,7 @@ def _no_status(handler: BaseHTTPRequestHandler, _line: RequestLine) -> None:
     _reply(handler, 200)
 
 
-def _identity(handler: BaseHTTPRequestHandler, line: RequestLine) -> None:
-    line.set_sub(SUB)
-    line.set_client_ip(HOST_CLIENT_IP)
+def _routed(handler: BaseHTTPRequestHandler, line: RequestLine) -> None:
     line.set_route(HOST_ROUTE)
     _answer(handler, line, 200)
 
@@ -124,7 +122,7 @@ _ROUTES: dict[str, Callable[[BaseHTTPRequestHandler, RequestLine], None]] = {
     RAISES_PATH: _raises,
     CANCELLED_PATH: _cancelled,
     NO_STATUS_PATH: _no_status,
-    IDENTITY_PATH: _identity,
+    ROUTED_PATH: _routed,
     LOGGING_PATH: _logging,
     ENDED_EARLY_PATH: _ended_early,
     STEP_PATH: _step,
