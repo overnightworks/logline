@@ -58,8 +58,8 @@ section is ruled.
   without an answer.
 - SOCKET-6: `status` is the HTTP status the client got: the denial response's, 403 for a close before accept,
   500 when the app raised or returned before answering.
-- SOCKET-7: `close_code` is the code of the last close message of either side, `null` when none was seen, as for an
-  upgrade that was not accepted.
+- SOCKET-7: `close_code` is the code of the last close message of either side, `null` when none was seen, as
+  for an upgrade that was not accepted.
 - SOCKET-8: `route`, `sub` and `ip` read as on a request line, and `set_route`, `set_sub` and `set_client_ip`
   set them.
 - **Host duty:** wrap no whole socket in `unit_trace`: the session is in a trace already, and without a valid
@@ -194,7 +194,8 @@ class Server(ThreadingHTTPServer):
 
 `RequestLine` sends nothing: what the client gets is the host's, and the standard library closes the connection
 without an answer when the handler raised. A disconnect has no outcome of its own: its exception
-(`BrokenPipeError`, `ConnectionResetError`) leaving the block reads `failed`, one caught inside it, with a status below 500 already set, `ok`.
+(`BrokenPipeError`, `ConnectionResetError`) leaving the block reads `failed`, one caught inside it, with a
+status below 500 already set, `ok`.
 
 Known gaps:
 
