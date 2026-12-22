@@ -77,6 +77,8 @@ Known gaps:
 - A call a host makes outside a turn carries the session's trace into the service it calls.
 - uvicorn's legacy `ws="websockets"` implementation writes its own lines from another task, without a
   `trace_id`.
+- Under the same implementation a receive after the app's own close answers 1005, so an app that closes first
+  and then drains the socket logs `close_code` 1005, not the code either side sent.
 
 ## The route of a mount or a plain route
 
