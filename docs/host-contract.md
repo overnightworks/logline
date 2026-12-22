@@ -299,7 +299,8 @@ Known gaps, each with the host's remedy:
 - A `threading.Thread` or `threading.Timer` a host or library starts: a thread doing one piece of the caller's
   work is started with `context=contextvars.copy_context()`, a `Timer` as
   [this gap](#where-a-call-gets-no-trace) says.
-- Under `-X thread_inherit_context=1` a long-lived thread started inside a trace keeps that trace.
+- Under `-X thread_inherit_context=1` a long-lived thread started inside a trace keeps that trace: start it as
+  [this gap](#where-a-call-gets-no-trace) says.
 
 ### Where a call gets no trace
 
@@ -317,8 +318,9 @@ Known gaps beside those above:
 
 - `threading.Timer` takes no `context=`: give it `contextvars.copy_context().run` as its function and the work
   as that function's argument.
-- Under `-X thread_inherit_context=1` the kept trace reaches a done callback (`Future.add_done_callback`),
-  which runs on the worker after its item ends, and work submitted from it. Start the thread outside a trace.
+- Under `-X thread_inherit_context=1` a long-lived thread started inside a trace keeps it, so its later lines
+  and requests carry it: start such a thread outside a trace. That reaches a done callback
+  (`Future.add_done_callback`), which runs on the worker after its item ends, and work submitted from it.
 - `multiprocessing.pool.ThreadPool` and `multiprocessing.dummy.Pool` run their own threads without
   `concurrent.futures`: run each task under `contextvars.copy_context().run`, or use a `ThreadPoolExecutor`.
 - boto3's managed transfers on the CRT transfer client (`awscrt` installed, with `preferred_transfer_client`
