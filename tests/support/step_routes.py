@@ -18,7 +18,7 @@ STEP_FAILURE_MESSAGE = "failure message that stays out of the line"
 
 @dataclass(frozen=True)
 class StepScenario:
-    """What the step routes add, fail with and collide on, which the step tests read back."""
+    """What the step routes add and collide on."""
 
     count: int = 42
     reserved_field: str = "module"
