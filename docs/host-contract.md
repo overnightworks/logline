@@ -192,7 +192,7 @@ class Server(ThreadingHTTPServer):
 
 `RequestLine` sends nothing: what the client gets is the host's, and the standard library closes the connection
 without an answer when the handler raised. A disconnect has no outcome of its own: its exception
-(`BrokenPipeError`, `ConnectionResetError`) leaving the block reads `failed`, one caught inside it `ok`.
+(`BrokenPipeError`, `ConnectionResetError`) leaving the block reads `failed`, one caught inside it, with a status below 500 already set, `ok`.
 
 Known gaps:
 
