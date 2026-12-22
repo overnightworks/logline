@@ -27,9 +27,52 @@ jobs:
     with:
       version: ${{ inputs.version }}
 
+  build:
+    name: Build
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+      COMMIT: ${{ needs.gate.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Refuse unless the checkout is the commit the gate judged
+        run: |
+          head=$(git rev-parse HEAD)
+          if [ "$head" != "$COMMIT" ]; then
+            echo "Refused: the checkout is $head, not the gated commit $COMMIT." >&2
+            exit 1
+          fi
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Refuse unless the built distribution carries the version
+        run: |
+          uv build --build-constraint .github/requirements-build.txt --require-hashes
+          shopt -s nullglob
+          wheels=(dist/*.whl)
+          if [ "${#wheels[@]}" -ne 1 ]; then
+            echo "Refused: the build yielded ${#wheels[@]} wheels, not exactly one." >&2
+            exit 1
+          fi
+          built=${wheels[0]#*-}
+          built=${built%%-*}
+          if [ "$built" != "$VERSION" ]; then
+            echo "Refused: the source builds version $built, not the dispatched version $VERSION." >&2
+            exit 1
+          fi
+
   tag:
     name: Tag
-    needs: gate
+    needs: [gate, build]
     permissions:
       contents: write
     uses: overnightworks/quality/.github/workflows/release-tag.yml@245a9706a9d652ede10faac16aeab15e30c95712 # v0.36.0
