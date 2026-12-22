@@ -1,7 +1,0 @@
-claim_id = "4695c3cc40f5463bbccf7cbee594b1de"
-agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
-role = "builder"
-base = "7c6874dfb36b28e6e11a5b82880d06eefb52a58b"
-branch = "claude/issue-308-stopwatch-without-a-clock-seam"
-scope = ["src/logline/step.py", "tests/support/step_routes.py"]
-opened_commit = "cb23ff80d7f621a3287f12911da155dcf3ffea1c"
