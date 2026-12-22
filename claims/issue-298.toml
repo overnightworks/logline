@@ -1,8 +1,0 @@
-claim_id = "7d7fdab0a7ef494880d4a6654a730152"
-agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
-role = "builder"
-base = "7c6874dfb36b28e6e11a5b82880d06eefb52a58b"
-branch = "claude/issue-298-source-check-rules-in-the-standard"
-scope = ["README.md", "docs/logging-standard.md", "src/logline/check.py", "tests/support/standard.py", "tests/support/standard_file.py", "tests/test_check.py", "tests/test_standard.py"]
-opened_commit = "b0240ba659ddcd5686d625137007475fa4751f2c"
-whole_reason = "The section moves with the tests that cite its rules, their shared loading of standard.json and the docstrings that take over its call text."
