@@ -1,0 +1,8 @@
+claim_id = "1874c523c8db4c4485ebb84d288c0530"
+agent = "Claude 9893e540-2c6b-4281-a76f-308f9e6b4881"
+role = "builder"
+base = "7c6874dfb36b28e6e11a5b82880d06eefb52a58b"
+branch = "claude/issue-300-requestline-loses-two-setters"
+scope = ["README.md", "docs/ARCHITECTURE.md", "src/logline/request.py", "tests"]
+opened_commit = "c4fb7d7460ff1b96d15a5e547bdfffd9bcd9f146"
+whole_reason = "The two methods leave with every test and sentence that names them."
