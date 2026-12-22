@@ -162,8 +162,8 @@ What the check does not see, so a clean result is not a proof:
 - A host's own `loop.set_exception_handler`, which wins over logline's coding of asyncio's failures.
 - A parameter reassigned before it is logged; the check judges the literal each caller passes.
 - A `@staticmethod` called on an instance (`self.note(...)`, `worker.note(...)`) or through its class, and an
-  instance method called through its class with the event by position, have their arguments read one place
-  off: a literal event can read as `event_not_literal`, and a `.ended` literal goes unreported.
+  instance method called through its class, have their arguments read one place off when the event is passed by
+  position: a literal event can read as `event_not_literal`, and a `.ended` literal goes unreported.
 - The uvicorn command line's `--log-level` in a Dockerfile or Compose file.
 
 ## Shared fields
