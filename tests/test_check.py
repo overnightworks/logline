@@ -164,6 +164,12 @@ _BINDING_CASES = [
         Rule.EVENT_NAME_SHAPE,
     ),
     case(
+        "a relative import ahead of the absolute one leaves the file's logging judged",
+        "from . import logging\n\ndef other():\n    import logging\n\n"
+        '    logging.info("Name is missing")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
         "a relative import in a function leaves the file's own setup found",
         "import sys\n\ndef other():\n    from . import sys\n\nsys.excepthook = None\n",
         Rule.OWN_SETUP,
