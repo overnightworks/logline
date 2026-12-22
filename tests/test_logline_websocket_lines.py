@@ -20,11 +20,13 @@ from tests.support.apps import (
     SESSION_EVENT_IN_APP,
     SESSION_LOGGER,
     SUB,
+    WEBSOCKET_BOTH_CLOSE_PATH,
     WEBSOCKET_CANCELLED_PATH,
     WEBSOCKET_CLIENT_CLOSES_PATH,
     WEBSOCKET_CLOSED_PATH,
     WEBSOCKET_DENIED_PATH,
     WEBSOCKET_DENIED_STATUS,
+    WEBSOCKET_LATER_CLOSE_CODE,
     WEBSOCKET_LEAKS_CONTEXT_PATH,
     WEBSOCKET_RAISES_BEFORE_ACCEPT_PATH,
     WEBSOCKET_RAISES_PATH,
@@ -91,6 +93,11 @@ _OK_BY_CLIENT = Session(
         "close_code": _CLIENT_CLOSE_CODE,
     },
 )
+_CLOSED_BY_BOTH = Session(
+    WEBSOCKET_BOTH_CLOSE_PATH,
+    _close_from_the_client,
+    {"outcome": Outcome.OK, "close_code": WEBSOCKET_LATER_CLOSE_CODE},
+)
 _RAISED = Session(
     WEBSOCKET_RAISES_PATH,
     _read_until_the_server_closes,
@@ -128,6 +135,7 @@ _NOT_ANSWERED = Session(
 _SESSIONS = [
     pytest.param(_OK_BY_SERVER, id="accepted, closed by the server"),
     pytest.param(_OK_BY_CLIENT, id="accepted, closed by the client"),
+    pytest.param(_CLOSED_BY_BOTH, id="accepted, closed by the client then by the app"),
     pytest.param(_RAISED, id="accepted, the app raised"),
     pytest.param(_CANCELLED, id="accepted, the app was cancelled"),
     pytest.param(_DENIED, id="refused by a denial response"),

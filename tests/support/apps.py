@@ -1,10 +1,11 @@
 import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
 
 import structlog
-from fastapi import BackgroundTasks, FastAPI, Request, WebSocket
+from fastapi import BackgroundTasks, FastAPI, Request, WebSocket, WebSocketDisconnect
 from opentelemetry import baggage, context, propagate, trace
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import JSONResponse, Response, StreamingResponse
@@ -44,6 +45,8 @@ WEBSOCKET_CLOSED_PATH = "/ws-closed-before-accept"
 WEBSOCKET_SILENT_PATH = "/ws-silent"
 WEBSOCKET_SERVER_CLOSES_PATH = "/ws"
 WEBSOCKET_CLIENT_CLOSES_PATH = "/ws-waiting"
+WEBSOCKET_BOTH_CLOSE_PATH = "/ws-both-close"
+WEBSOCKET_LATER_CLOSE_CODE = 4002
 WEBSOCKET_RAISES_PATH = "/ws-boom"
 WEBSOCKET_RAISES_BEFORE_ACCEPT_PATH = "/ws-boom-before-accept"
 WEBSOCKET_CANCELLED_PATH = "/ws-cancelled"
@@ -385,6 +388,16 @@ def _add_websocket_ending_routes(app: FastAPI) -> None:
         await websocket.accept()
         async for _ in websocket.iter_text():
             pass
+
+    @app.websocket(WEBSOCKET_BOTH_CLOSE_PATH)
+    async def answering_close_socket(websocket: WebSocket) -> None:
+        _log_inside_the_session()
+        await websocket.accept()
+        async for _ in websocket.iter_text():
+            pass
+        # The client is gone, so a server may refuse the second close; the legacy one raises RuntimeError.
+        with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+            await websocket.close(WEBSOCKET_LATER_CLOSE_CODE)
 
 
 def _add_websocket_failure_and_context_routes(app: FastAPI) -> None:
