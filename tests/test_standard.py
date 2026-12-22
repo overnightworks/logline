@@ -34,4 +34,5 @@ def test_each_entry_states_its_type_and_its_use_in_prose(
     for name, entry in RULES[section].items():
         assert {"type", "use"} <= entry.keys() <= {"type", "use"} | optional_keys, name
         assert all(isinstance(value, str) and value for value in entry.values()), name
-        assert "](" not in entry["use"] and "://" not in entry["use"], name
+        assert "](" not in entry["use"], name
+        assert "://" not in entry["use"], name
