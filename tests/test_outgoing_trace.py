@@ -1,4 +1,3 @@
-import asyncio
 import contextlib
 import contextvars
 import http.client
@@ -52,6 +51,7 @@ from tests.support.outgoing_clients import (
     inside_a_request,
     inside_a_step,
     inside_a_turn,
+    with_httpx_family,
 )
 from tests.support.propagators import PropagatorFailure, RaisingPropagator
 from tests.support.serving import serve
@@ -312,32 +312,10 @@ def test_a_botocore_request_is_signed_without_the_added_header(echo: EchoServer)
     _assert_signed_without_the_trace(echo.last)
 
 
-def _get_through_a_mock_transport(
-    client_module: ModuleType, transport: httpx.MockTransport | httpx2.MockTransport
-) -> None:
-    with client_module.Client(transport=transport) as client:
-        client.get("http://callee.invalid/")
-
-
-def _get_through_a_mock_transport_async(
-    client_module: ModuleType, transport: httpx.MockTransport | httpx2.MockTransport
-) -> None:
-    async def get() -> None:
-        async with client_module.AsyncClient(transport=transport) as client:
-            await client.get("http://callee.invalid/")
-
-    asyncio.run(get())
-
-
 @pytest.mark.parametrize("client_module", [httpx, httpx2], ids=["httpx", "httpx2"])
-@pytest.mark.parametrize(
-    "get",
-    [_get_through_a_mock_transport, _get_through_a_mock_transport_async],
-    ids=["client", "async-client"],
-)
+@pytest.mark.parametrize("client_kind", [0, 1], ids=["client", "async-client"])
 def test_httpx_clients_with_an_in_process_transport_carry_the_trace(
-    client_module: ModuleType,
-    get: Callable[[ModuleType, httpx.MockTransport | httpx2.MockTransport], None],
+    client_module: ModuleType, client_kind: int
 ) -> None:
     """CARRY-11."""
     seen: list[str | None] = []
@@ -346,9 +324,12 @@ def test_httpx_clients_with_an_in_process_transport_carry_the_trace(
         seen.append(request.headers.get(TRACEPARENT))
         return client_module.Response(200)
 
+    transport = client_module.MockTransport(handler)
+    call = with_httpx_family(client_module, transport=transport)[client_kind]
+
     with inside_a_request():
         expected = outgoing_headers()
-        get(client_module, client_module.MockTransport(handler))
+        call("http://callee.invalid/", {})
 
     assert seen == [expected[TRACEPARENT]]
 
