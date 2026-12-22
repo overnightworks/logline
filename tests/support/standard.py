@@ -18,3 +18,9 @@ def assert_carried_only_under_person_fields(line: LogLine, *values: str) -> None
 
 def outside_the_traceback(line: LogLine) -> LogLine:
     return {key: value for key, value in line.items() if key != "exception"}
+
+
+# What a `request.ended` line carries beside the record's base keys and the two span ids.
+REQUEST_LINE_FIELDS: frozenset[str] = frozenset(
+    {"outcome", "method", "route", "status", "duration_ms", "sub", "ip"}
+)

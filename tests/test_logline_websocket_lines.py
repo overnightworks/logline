@@ -24,6 +24,7 @@ from tests.support.apps import (
     WEBSOCKET_DENIED_PATH,
     WEBSOCKET_DENIED_STATUS,
     WEBSOCKET_LEAKS_CONTEXT_PATH,
+    WEBSOCKET_RAISES_BEFORE_ACCEPT_PATH,
     WEBSOCKET_RAISES_PATH,
     WEBSOCKET_SERVER_CLOSES_PATH,
     WEBSOCKET_SILENT_PATH,
@@ -84,6 +85,7 @@ _OK_BY_CLIENT = Session(
         "outcome": Outcome.OK,
         "route": WEBSOCKET_CLIENT_CLOSES_PATH,
         "sub": None,
+        "ip": "127.0.0.1",
         "close_code": _CLIENT_CLOSE_CODE,
     },
 )
@@ -109,6 +111,12 @@ _CLOSED_BEFORE_ACCEPT = Session(
     _try_the_upgrade,
     {"outcome": Outcome.REFUSED, "status": 403, "close_code": None},
 )
+_RAISED_BEFORE_ANSWERING = Session(
+    WEBSOCKET_RAISES_BEFORE_ACCEPT_PATH,
+    _try_the_upgrade,
+    {"outcome": Outcome.FAILED, "status": 500, "close_code": None},
+    app_failure_logged=True,
+)
 _NOT_ANSWERED = Session(
     WEBSOCKET_SILENT_PATH,
     _try_the_upgrade,
@@ -123,6 +131,7 @@ _SESSIONS = [
     pytest.param(_DENIED, id="refused by a denial response"),
     pytest.param(_CLOSED_BEFORE_ACCEPT, id="refused by a close before accept"),
     pytest.param(_NOT_ANSWERED, id="the app returned without answering"),
+    pytest.param(_RAISED_BEFORE_ANSWERING, id="the app raised before answering"),
 ]
 # The legacy implementation runs the handshake outside the app task, so its own refusal line
 # stays; the others run in the app task, where the session line replaces it.
@@ -163,7 +172,7 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     implementation: str,
     absent_events: set[str],
 ) -> None:
-    """EVENT-2."""
+    """EVENT-2, SOCKET-1, SOCKET-3, SOCKET-4, SOCKET-5, SOCKET-6, SOCKET-7, SOCKET-8."""
     configure("socket-service")
 
     _serve_sessions([session], implementation, concurrently=False)
@@ -172,16 +181,9 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     (line,) = session_lines(logs)
     assert line["event"] == "websocket.ended"
     assert session.expected.items() <= line.items()
-    allowed = {
-        *BASE_KEYS,
-        *CLOSING_LINE_KEYS,
-        *session.expected,
-        "duration_ms",
-        "route",
-        "sub",
-        "ip",
-    }
-    assert CLOSING_LINE_KEYS <= line.keys() <= allowed
+    session_fields = {"outcome", "route", "duration_ms", "sub", "ip", "close_code"}
+    status_field = {"status"} & session.expected.keys()
+    assert line.keys() == BASE_KEYS | CLOSING_LINE_KEYS | session_fields | status_field
     assert isinstance(line["duration_ms"], int | float)
     assert not [line for line in logs.all() if str(line["event"]).startswith("request.")]
     server_events = {line["event"] for line in logs.of_logger(UVICORN_ERROR_LOGGER)}
@@ -199,11 +201,25 @@ def test_a_websocket_session_line_carries_the_sub_and_the_client_address_only_un
     assert_carried_only_under_person_fields(line, SUB, HOST_CLIENT_IP)
 
 
+def test_a_websocket_session_line_is_written_at_info_whatever_the_log_level(
+    captured_logs: CapturedLogs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SOCKET-3."""
+    monkeypatch.setenv("LOG_LEVEL", "critical")
+    configure("socket-service")
+
+    _serve_sessions([_OK_BY_SERVER], _SINGLE_IMPLEMENTATION, concurrently=False)
+
+    (line,) = session_lines(captured_logs())
+    assert line["level"] == "info"
+
+
 @pytest.mark.parametrize("implementation", _IMPLEMENTATION_NAMES)
 @pytest.mark.parametrize("session", _SESSIONS)
 def test_every_line_of_a_websocket_session_carries_the_sessions_trace_id(
     captured_logs: CapturedLogs, session: Session, implementation: str
 ) -> None:
+    """SOCKET-2."""
     configure("socket-service")
 
     _serve_sessions([session], implementation, concurrently=False)
@@ -245,6 +261,7 @@ def test_concurrent_sessions_each_write_their_own_line(
 def test_a_websocket_session_line_keeps_the_sessions_trace_id_when_the_handler_leaks_a_context(
     captured_logs: CapturedLogs,
 ) -> None:
+    """SOCKET-2."""
     configure("socket-service")
 
     async def exercise(base_url: str) -> None:

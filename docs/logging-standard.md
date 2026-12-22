@@ -191,8 +191,8 @@ What the check does not see, so a clean result is not a proof:
 
 <!-- end generated: shared_fields -->
 
-`span_id` and `parent_span_id` are described in [Spans](#spans), `ip` in the README's
-[The client address](../README.md#the-client-address).
+`span_id` and `parent_span_id` are described in [Spans](#spans), `ip` in the host contract's
+[The client address](host-contract.md#the-client-address).
 
 - RECORD-10: A line writes the person's id as `sub`, never as `subject_id` or `user_id`, which the deny list
   holds.

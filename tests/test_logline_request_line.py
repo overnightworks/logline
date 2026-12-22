@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 from collections.abc import Awaitable, Callable, MutableMapping
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from logline import (
     set_sub,
 )
 from logline.request import REQUEST_LOGGER_NAME
+from logline.standard import BASE_KEYS, CLOSING_LINE_KEYS
 from tests.support.apps import (
     BACKGROUND_LOGGER,
     CANCELLED_PATH,
@@ -37,6 +39,7 @@ from tests.support.apps import (
 from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.serving import Call, get, serve_requests
 from tests.support.standard import (
+    REQUEST_LINE_FIELDS,
     assert_carried_only_under_person_fields,
     denied_field_names,
 )
@@ -51,8 +54,15 @@ _LOGGERS_OF_THE_REQUEST = {REQUEST_LOGGER_NAME, BACKGROUND_LOGGER}
 @pytest.mark.parametrize(
     ("sent", "logged"),
     [
-        ("GET", "GET"),
+        ("CONNECT", "CONNECT"),
         ("DELETE", "DELETE"),
+        ("GET", "GET"),
+        ("HEAD", "HEAD"),
+        ("OPTIONS", "OPTIONS"),
+        ("PATCH", "PATCH"),
+        ("POST", "POST"),
+        ("PUT", "PUT"),
+        ("TRACE", "TRACE"),
         ("BREW", "_OTHER"),
         ("PROPFIND", "_OTHER"),
     ],
@@ -60,6 +70,7 @@ _LOGGERS_OF_THE_REQUEST = {REQUEST_LOGGER_NAME, BACKGROUND_LOGGER}
 def test_the_method_of_a_line_is_a_standard_method_or_other(
     capsys: pytest.CaptureFixture[str], sent: str, logged: str
 ) -> None:
+    """REQUEST-5."""
     _, lines = serve_requests(capsys, [Call(PLAIN_ROUTE, method=sent)])
 
     assert lines.request_lines()[0]["method"] == logged
@@ -89,7 +100,7 @@ def test_the_method_of_a_line_is_a_standard_method_or_other(
 def test_the_route_of_a_line_is_the_template_the_framework_or_host_left_and_never_the_path(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, path: str, route: str | None, status: int
 ) -> None:
-    """RECORD-7."""
+    """RECORD-7, REQUEST-10, REQUEST-11."""
     (tmp_path / f"{_UNGUESSABLE_ID}.txt").write_text("static content")
 
     output, lines = serve_requests(
@@ -115,6 +126,7 @@ def test_the_route_of_a_line_is_the_template_the_framework_or_host_left_and_neve
 def test_a_route_set_in_an_endpoint_reaches_the_line(
     capsys: pytest.CaptureFixture[str], endpoint: str, below_base_http_middleware: bool
 ) -> None:
+    """REQUEST-10."""
     app = build_app(below_base_http_middleware=below_base_http_middleware)
 
     _, lines = serve_requests(capsys, [get(endpoint)], config=uvicorn.Config(app, log_config=None))
@@ -152,7 +164,7 @@ def test_a_request_whose_endpoint_raised_logs_500_and_a_traceback_without_its_lo
 def test_the_request_line_names_how_the_request_ended(
     capsys: pytest.CaptureFixture[str], path: str, status: int, outcome: Outcome
 ) -> None:
-    """EVENT-2."""
+    """EVENT-2, REQUEST-6, REQUEST-7."""
     _, lines = serve_requests(capsys, [get(path, **{"x-secret": "value"})])
 
     (line,) = lines.request_lines()
@@ -194,6 +206,7 @@ def test_an_endpoint_raising_an_exception_group_logs_every_member(
 def test_the_request_line_is_written_when_the_response_ends_not_after_background_work(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """REQUEST-8."""
     _, lines = serve_requests(capsys, [get("/background-task")])
 
     written = [line["logger"] for line in lines.all() if line["logger"] in _LOGGERS_OF_THE_REQUEST]
@@ -203,6 +216,7 @@ def test_the_request_line_is_written_when_the_response_ends_not_after_background
 def test_an_exception_after_the_response_ended_leaves_the_line_the_response_wrote(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """REQUEST-8."""
     _, lines = serve_requests(capsys, [get("/background-task-raising")])
 
     (line,) = lines.request_lines()
@@ -212,15 +226,18 @@ def test_an_exception_after_the_response_ended_leaves_the_line_the_response_wrot
 def test_a_streamed_response_gets_one_line_when_its_last_chunk_is_sent(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """REQUEST-8."""
     _, lines = serve_requests(capsys, [get("/stream")])
 
     (line,) = lines.request_lines()
     assert line["route"] == "/stream"
     assert line["status"] == 200
+    written = [line["logger"] for line in lines.all() if line["logger"] in _LOGGERS_OF_THE_REQUEST]
+    assert written == [BACKGROUND_LOGGER, REQUEST_LOGGER_NAME]
 
 
 def test_each_request_gets_exactly_one_line(capsys: pytest.CaptureFixture[str]) -> None:
-    """EVENT-2."""
+    """EVENT-2, REQUEST-1."""
     _, lines = serve_requests(
         capsys, [get("/items/1"), get("/items/2"), get("/missing"), get("/async-sub")]
     )
@@ -233,6 +250,7 @@ def test_each_request_gets_exactly_one_line(capsys: pytest.CaptureFixture[str]) 
 def test_a_sub_set_in_an_endpoint_reaches_the_line(
     capsys: pytest.CaptureFixture[str], endpoint: str, below_base_http_middleware: bool
 ) -> None:
+    """REQUEST-9."""
     app = build_app(below_base_http_middleware=below_base_http_middleware)
 
     _, lines = serve_requests(capsys, [get(endpoint)], config=uvicorn.Config(app, log_config=None))
@@ -244,6 +262,7 @@ def test_a_sub_set_in_an_endpoint_reaches_the_line(
 def test_a_request_without_a_known_person_logs_a_null_sub(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """REQUEST-9."""
     _, lines = serve_requests(capsys, [get("/items/1")])
 
     (line,) = lines.request_lines()
@@ -253,6 +272,7 @@ def test_a_request_without_a_known_person_logs_a_null_sub(
 def test_the_ip_is_the_asgi_client_until_the_host_sets_it(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """REQUEST-12."""
     _, lines = serve_requests(capsys, [get("/items/1"), get("/host-client-ip")])
 
     default, set_by_host = lines.request_lines()
@@ -330,6 +350,7 @@ def _run_http_scope(app: Callable[[Any, Any, Any], Awaitable[None]], scope: dict
 def test_a_server_without_state_or_client_still_gets_a_line_with_a_null_ip(
     captured_logs: CapturedLogs,
 ) -> None:
+    """REQUEST-12."""
     configure("request-service")
 
     async def app(scope: Any, receive: Any, send: Any) -> None:
@@ -344,6 +365,7 @@ def test_a_server_without_state_or_client_still_gets_a_line_with_a_null_ip(
 
 
 def test_an_app_that_sent_no_response_logs_500(captured_logs: CapturedLogs) -> None:
+    """REQUEST-7, REQUEST-8."""
     configure("request-service")
 
     async def app(scope: Any, receive: Any, send: Any) -> None:
@@ -353,6 +375,57 @@ def test_an_app_that_sent_no_response_logs_500(captured_logs: CapturedLogs) -> N
 
     (line,) = captured_logs().request_lines()
     assert (line["status"], line["ip"]) == (500, HOST_CLIENT_IP)
+
+
+@pytest.mark.parametrize(
+    ("sent", "raised", "outcome"),
+    [
+        pytest.param(500, None, Outcome.FAILED, id="a-500-the-app-answered"),
+        pytest.param(200, RuntimeError, Outcome.FAILED, id="raised-after-the-response-started"),
+        pytest.param(
+            200, asyncio.CancelledError, Outcome.CANCELLED, id="cancelled-after-the-response-started"
+        ),
+    ],
+)
+def test_a_line_keeps_the_status_already_sent(
+    captured_logs: CapturedLogs, sent: int, raised: type[BaseException] | None, outcome: Outcome
+) -> None:
+    """REQUEST-6, REQUEST-7."""
+    configure("request-service")
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        await send({"type": "http.response.start", "status": sent, "headers": []})
+        if raised:
+            raise raised
+        await send({"type": "http.response.body", "body": b""})
+
+    with pytest.raises(raised) if raised else contextlib.nullcontext():
+        _run_http_scope(app, {"type": "http", "method": "GET", "headers": []})
+
+    (line,) = captured_logs().request_lines()
+    assert (line["status"], line["outcome"]) == (sent, outcome.value)
+
+
+def test_a_request_line_carries_its_own_fields_and_no_other(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """REQUEST-2, REQUEST-4."""
+    _, lines = serve_requests(capsys, [get("/boom", **{"x-secret": "value"})])
+
+    (line,) = lines.request_lines()
+    assert line.keys() == BASE_KEYS | CLOSING_LINE_KEYS | REQUEST_LINE_FIELDS
+
+
+def test_the_request_line_is_written_at_info_whatever_the_log_level(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQUEST-3."""
+    monkeypatch.setenv("LOG_LEVEL", "critical")
+
+    _, lines = serve_requests(capsys, [get("/items/1")])
+
+    (line,) = lines.request_lines()
+    assert line["level"] == "info"
 
 
 def test_a_scope_of_another_type_reaches_the_app_without_a_line(

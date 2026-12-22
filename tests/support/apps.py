@@ -45,6 +45,7 @@ WEBSOCKET_SILENT_PATH = "/ws-silent"
 WEBSOCKET_SERVER_CLOSES_PATH = "/ws"
 WEBSOCKET_CLIENT_CLOSES_PATH = "/ws-waiting"
 WEBSOCKET_RAISES_PATH = "/ws-boom"
+WEBSOCKET_RAISES_BEFORE_ACCEPT_PATH = "/ws-boom-before-accept"
 WEBSOCKET_CANCELLED_PATH = "/ws-cancelled"
 WEBSOCKET_TRACE_PATH = "/ws-trace"
 WEBSOCKET_LEAKS_CONTEXT_PATH = "/ws-leaks-context"
@@ -235,6 +236,7 @@ def _add_streaming_routes(app: FastAPI) -> None:
     async def stream() -> StreamingResponse:
         async def chunks() -> AsyncIterator[bytes]:
             yield b"first chunk"
+            _log_background_work()
             yield b"last chunk"
 
         return StreamingResponse(chunks())
@@ -389,6 +391,11 @@ def _add_websocket_failure_and_context_routes(app: FastAPI) -> None:
     async def failing_socket(websocket: WebSocket) -> None:
         _log_inside_the_session()
         await websocket.accept()
+        raise RuntimeError(WEBSOCKET_FAILURE_MESSAGE)
+
+    @app.websocket(WEBSOCKET_RAISES_BEFORE_ACCEPT_PATH)
+    async def failing_upgrade(_websocket: WebSocket) -> None:
+        _log_inside_the_session()
         raise RuntimeError(WEBSOCKET_FAILURE_MESSAGE)
 
     @app.websocket(WEBSOCKET_CANCELLED_PATH)
