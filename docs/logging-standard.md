@@ -6,8 +6,8 @@ The fleet standard "Logging through logline", for whoever writes, reads or check
 repository: what a line must look like, and what judges it. A list item that opens with an ID is a rule
 logline's tests prove. A **Host duty:**, **Library duty:** or **Reader duty:** has no such test: the covered
 repositories carry out the host and library duties, whoever reads `standard.json`, such as the platform, carries
-out the reader duties, and a scheduled audit judges them, whether log points, levels and single errors are right
-included.
+out the reader duties, and a scheduled audit judges all these duties, whether log points, levels and single errors
+are right included.
 
 ## Who is covered, from when
 
