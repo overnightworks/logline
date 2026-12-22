@@ -36,6 +36,7 @@ from tests.support.apps import (
     UNAVAILABLE_PATH,
     build_app,
 )
+from tests.support.clock import Clock
 from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.serving import Call, get, serve_requests
 from tests.support.standard import (
@@ -417,9 +418,24 @@ def test_a_request_line_carries_its_own_fields_and_no_other(
         assert line.keys() == BASE_KEYS | CLOSING_LINE_KEYS | REQUEST_LINE_FIELDS
     said = (known["route"], known["outcome"], known["sub"], known["ip"])
     assert said == ("/async-sub", Outcome.OK.value, SUB, "127.0.0.1")
-    assert isinstance(known["duration_ms"], float)
-    assert known["duration_ms"] > 0
     assert failed["outcome"] == Outcome.FAILED.value
+
+
+def test_a_request_line_says_how_long_its_request_took(
+    captured_logs: CapturedLogs, clock: Clock
+) -> None:
+    """REQUEST-2."""
+    configure("request-service")
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        clock.advance(2)
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    _run_http_scope(app, {"type": "http", "method": "GET", "headers": []})
+
+    (line,) = captured_logs().request_lines()
+    assert line["duration_ms"] == 2000
 
 
 def test_the_request_line_is_written_at_info_whatever_the_log_level(
