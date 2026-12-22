@@ -34,9 +34,9 @@ writes it through `RequestLine`. A rule that names only the middleware is its al
 - **Host duty:** select these lines by `logline.REQUEST_EVENT` and `logline.WEBSOCKET_EVENT`, never by the
   literal event name.
 
-The layer where an exception stops writes the one line that carries it, under uvicorn `asgi_app.failed`. A
-cancellation still reaches the server, which answers 500 before the response starts; once it has started, the
-line keeps the sent status, such as 200, beside `cancelled`, so read the two together.
+The layer where an exception stops writes the one line that carries it, under uvicorn `asgi_app.failed`. Under
+the middleware a cancellation still reaches the server, which answers 500 before the response starts; once it
+has started, the line keeps the sent status, such as 200, beside `cancelled`, so read the two together.
 
 ## The WebSocket session line
 
