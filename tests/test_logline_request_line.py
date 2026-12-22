@@ -410,10 +410,14 @@ def test_a_request_line_carries_its_own_fields_and_no_other(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """REQUEST-2, REQUEST-4."""
-    _, lines = serve_requests(capsys, [get("/boom", **{"x-secret": "value"})])
+    _, lines = serve_requests(capsys, [get("/boom", **{"x-secret": "value"}), get("/async-sub")])
 
-    (line,) = lines.request_lines()
-    assert line.keys() == BASE_KEYS | CLOSING_LINE_KEYS | REQUEST_LINE_FIELDS
+    failed, known = lines.request_lines()
+    for line in (failed, known):
+        assert line.keys() == BASE_KEYS | CLOSING_LINE_KEYS | REQUEST_LINE_FIELDS
+    said = (known["route"], known["outcome"], known["sub"], known["ip"])
+    assert said == ("/async-sub", Outcome.OK.value, SUB, "127.0.0.1")
+    assert isinstance(known["duration_ms"], float)
 
 
 def test_the_request_line_is_written_at_info_whatever_the_log_level(
