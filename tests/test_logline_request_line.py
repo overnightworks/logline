@@ -86,6 +86,7 @@ def test_the_method_of_a_line_is_a_standard_method_or_other(
 def test_the_route_of_a_line_is_the_template_the_framework_or_host_left_and_never_the_path(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, path: str, route: str | None, status: int
 ) -> None:
+    """RECORD-7."""
     (tmp_path / f"{_UNGUESSABLE_ID}.txt").write_text("static content")
 
     output, lines = serve_requests(
