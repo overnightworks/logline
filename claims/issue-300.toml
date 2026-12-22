@@ -1,5 +1,5 @@
 claim_id = "1874c523c8db4c4485ebb84d288c0530"
-agent = "Claude 9893e540-2c6b-4281-a76f-308f9e6b4881"
+agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
 role = "builder"
 base = "7c6874dfb36b28e6e11a5b82880d06eefb52a58b"
 branch = "claude/issue-300-requestline-loses-two-setters"
