@@ -189,7 +189,7 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
 
     logs = captured_logs()
     (line,) = session_lines(logs)
-    assert line["event"] == "websocket.ended"
+    assert (line["event"], line["logger"]) == ("websocket.ended", "logline.request")
     assert session.expected.items() <= line.items()
     session_fields = {"outcome", "route", "duration_ms", "sub", "ip", "close_code"}
     status_field = {"status"} & session.expected.keys()

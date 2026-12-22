@@ -243,7 +243,10 @@ def test_each_request_gets_exactly_one_line(capsys: pytest.CaptureFixture[str]) 
         capsys, [get("/items/1"), get("/items/2"), get("/missing"), get("/async-sub")]
     )
 
-    assert [line["status"] for line in lines.request_lines()] == [200, 200, 404, 200]
+    ended = lines.events("request.ended")
+    assert [(line["logger"], line["status"]) for line in ended] == [
+        ("logline.request", status) for status in (200, 200, 404, 200)
+    ]
 
 
 @pytest.mark.parametrize("below_base_http_middleware", [False, True])
