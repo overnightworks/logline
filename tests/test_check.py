@@ -320,6 +320,12 @@ _HOP_CASES = [
         '        logger.info(event)\n\n    send()\n\nnote("turn.arrived")\n',
         Rule.EVENT_NOT_LITERAL,
     ),
+    case(
+        "nested function that declares the outer parameter's name global",
+        STDLIB + "def note(event):\n    def send():\n        global event\n"
+        '        logger.info(event)\n\n    send()\n\nnote("turn.arrived")\n',
+        Rule.EVENT_NOT_LITERAL,
+    ),
 ]
 
 _MESSAGE_ARGUMENT_CASES = [

@@ -542,6 +542,8 @@ def _names_bound_by(node: ast.AST) -> Iterator[str]:
     elif isinstance(node, ast.Import | ast.ImportFrom):
         for alias in node.names:
             yield alias.asname or alias.name.partition(".")[0]
+    elif isinstance(node, ast.Global):
+        yield from node.names
     elif isinstance(node, ast.ExceptHandler | ast.MatchAs | ast.MatchStar):
         if node.name is not None:
             yield node.name

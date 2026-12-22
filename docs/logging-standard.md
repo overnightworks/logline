@@ -171,8 +171,9 @@ What the check does not see, so a clean result is not a proof:
 - A logger handed in without an annotation, and one bound in another file.
 - A logger bound by an assignment expression, as in `if (log := logging.getLogger()):`.
 - A logger copied from another name, such as `self._log = log`, unless the new name is annotated as a logger.
-- `.bind(...)` on a logger the check does not trace, as on those above: neither a denied field in it nor the
-  lines of its result; the record still drops the field at runtime.
+- `.bind(...)` on a logger the check does not trace, as on those above or on the result of `.new(...)` or
+  `.unbind(...)`: neither a denied field in it nor the lines of its result; the record still drops the field at
+  runtime.
 - An `Optional[logging.Logger]` annotation; the `logging.Logger | None` form is read.
 - `step.add(...)` on a timer the file does not bind from `StepTimer(...)`, such as one received as a parameter.
 - A `Final` constant or `StrEnum` class declared inside a module-level statement such as `if`; an event that
