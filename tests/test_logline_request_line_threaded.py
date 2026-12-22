@@ -1,7 +1,7 @@
 import pytest
 
 from logline import REQUEST_EVENT, Outcome
-from tests.support.apps import CANCELLED_PATH, HOST_CLIENT_IP, HOST_ROUTE, SUB, UNAVAILABLE_PATH
+from tests.support.apps import CANCELLED_PATH, HOST_ROUTE, UNAVAILABLE_PATH
 from tests.support.incoming_trace import INCOMING_SPAN_ID, INCOMING_TRACE_ID, INCOMING_TRACEPARENT
 from tests.support.serving import Call, get
 from tests.support.standard import assert_carried_only_under_person_fields
@@ -11,12 +11,12 @@ from tests.support.threaded_host import (
     HANDLE_ERROR_EVENT,
     HANDLED_EVENT,
     HOST_LOGGER,
-    IDENTITY_PATH,
     LOGGING_PATH,
     NO_STATUS_PATH,
     OK_PATH,
     RAISES_PATH,
     REFUSED_PATH,
+    ROUTED_PATH,
     STEP_ENTERED_OUTSIDE_A_TRACE_PATH,
     STEP_PATH,
     serve_threaded_requests,
@@ -57,31 +57,27 @@ def test_a_threaded_host_writes_the_requests_method_outcome_and_status(
     )
 
 
-def test_a_threaded_host_reports_no_sub_or_route_and_the_client_address_until_it_sets_them(
+def test_a_threaded_host_reports_the_client_address_it_passed_no_sub_and_the_route_it_sets(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # One server per request: a handler writes its line after it answered, so two requests of
     # one server may write their lines in either order.
     _, plain_lines = serve_threaded_requests(capsys, [get(OK_PATH)])
-    _, identified_lines = serve_threaded_requests(capsys, [get(IDENTITY_PATH)])
+    _, routed_lines = serve_threaded_requests(capsys, [get(ROUTED_PATH)])
 
     (plain,) = plain_lines.request_lines()
-    (identified,) = identified_lines.request_lines()
+    (routed,) = routed_lines.request_lines()
     assert (plain["sub"], plain["ip"], plain["route"]) == (None, "127.0.0.1", None)
-    assert (identified["sub"], identified["ip"], identified["route"]) == (
-        SUB,
-        HOST_CLIENT_IP,
-        HOST_ROUTE,
-    )
+    assert routed["route"] == HOST_ROUTE
 
 
-def test_a_threaded_host_writes_the_sub_and_the_client_address_only_under_person_fields(
+def test_a_threaded_host_writes_the_client_address_only_under_person_fields(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _, lines = serve_threaded_requests(capsys, [get(IDENTITY_PATH)])
+    _, lines = serve_threaded_requests(capsys, [get(OK_PATH)])
 
     (line,) = lines.request_lines()
-    assert_carried_only_under_person_fields(line, SUB, HOST_CLIENT_IP)
+    assert_carried_only_under_person_fields(line, "127.0.0.1")
 
 
 def test_a_threaded_host_continues_the_incoming_trace_on_every_line_of_the_request(

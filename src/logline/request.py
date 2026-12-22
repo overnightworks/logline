@@ -127,12 +127,12 @@ class RequestLine:
       `configure`'s default).
     - `ip` is the client address, `None` when the host has none to report.
 
-    `set_status` sets the status the host sends, where it sends it, not earlier. `set_sub`,
-    `set_client_ip` and `set_route` set the other fields at any point of the block; `set_route`
-    takes a literal route template, never the path or a request value. `end` writes the line
-    now, for a host whose response ends before the block does. Leaving the block writes it once if
-    `end` did not: `ok` below status 500 and `failed` from it, `failed` after an `Exception`
-    left the block, `cancelled` after any other `BaseException`, and status 500 when none was set.
+    `set_status` sets the status the host sends, where it sends it, not earlier. `set_route` sets
+    the route at any point of the block and takes a literal route template, never the path or a
+    request value. `end` writes the line now, for a host whose response ends before the block
+    does. Leaving the block writes it once if `end` did not: `ok` below status 500 and `failed`
+    from it, `failed` after an `Exception` left the block, `cancelled` after any other
+    `BaseException`, and status 500 when none was set.
     An exception that leaves the block stays attached to the trace, so the host's own failure line
     belongs to it, so a host that catches the exception outside the block and keeps the
     connection stacks the next request's trace on it; the standard library closes the connection.
@@ -170,14 +170,6 @@ class RequestLine:
     def set_status(self, status: int) -> None:
         """Report the status the host sends, where it sends it."""
         self._status = status
-
-    def set_sub(self, sub: str | None) -> None:
-        """Report the person's `sub` for this request's line."""
-        self._record.sub = sub
-
-    def set_client_ip(self, ip: str | None) -> None:
-        """Report the client address for this request's line."""
-        self._record.ip = ip
 
     def set_route(self, template: str) -> None:
         """Report the route template for this request's line; an empty one logs `null`."""

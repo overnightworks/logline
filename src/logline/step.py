@@ -8,7 +8,6 @@ also the step's span: it names itself and the span that started it.
 
 import logging
 import time
-from collections.abc import Callable
 from enum import StrEnum
 from types import TracebackType
 from typing import NamedTuple
@@ -55,17 +54,14 @@ def outcome_of_raised(exception_type: type[BaseException]) -> Outcome:
 class Stopwatch:
     """The monotonic clock and rounding of every `duration_ms` and `first_output_ms`."""
 
-    def __init__(
-        self, started_at: float | None = None, clock: Callable[[], float] = time.perf_counter
-    ) -> None:
-        self._clock = clock
-        now = clock()
+    def __init__(self, started_at: float | None = None) -> None:
+        now = time.perf_counter()
         if started_at is not None and started_at > now:
             raise ValueError("started_at is later than time.perf_counter()")
         self._started = now if started_at is None else started_at
 
     def elapsed_ms(self) -> float:
-        return round((self._clock() - self._started) * 1000, 3)
+        return round((time.perf_counter() - self._started) * 1000, 3)
 
 
 def _step_fields(fields: dict[str, Scalar]) -> dict[str, Scalar]:
@@ -142,7 +138,7 @@ class StepTimer:
         self._event = event
         self._logger = logger
         self._fields = _step_fields(fields)
-        self._stopwatch = Stopwatch(started_at, self._read_clock)
+        self._stopwatch = Stopwatch(started_at)
         self._degraded = False
         self._handled = False
         self._ok_reason: str | None = None
@@ -153,12 +149,6 @@ class StepTimer:
         self._entered = False
         self._block_span: _BlockSpan | None = None
         self._entry_context: Context | None = None
-
-    def _read_clock(self) -> float:
-        """The one place a step reads the clock: `time.perf_counter()` is looked up at call time,
-        while the `Stopwatch` default binds it at definition time, so a patched clock takes effect
-        only through here."""
-        return time.perf_counter()
 
     def add(self, **fields: Scalar) -> None:
         """Add id or count fields known only before the step ends; a later value replaces."""
