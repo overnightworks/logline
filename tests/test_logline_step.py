@@ -66,6 +66,7 @@ def test_a_step_writes_exactly_one_line_with_its_outcome_and_level(
     outcome: Outcome,
     extra: dict[str, str],
 ) -> None:
+    """EVENT-3, EVENT-4, EVENT-5."""
     _, lines = serve_requests(capsys, [get(path)])
 
     line = _step_line(lines)
@@ -103,6 +104,7 @@ def test_a_failed_steps_exception_on_a_worker_thread_reaches_the_caller_as_the_s
 def test_a_cancelled_step_lets_the_cancellation_propagate(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """EVENT-5."""
     _, _, (answer,) = serve_requests_answered(capsys, [get("/step/cancelled")])
 
     assert answer.json()["cancelled"] is True
@@ -148,6 +150,7 @@ def test_a_step_line_carries_the_trace_of_the_request_it_ran_in(
 def test_a_step_outside_any_trace_writes_null_span_ids_and_starts_no_trace(
     captured_logs: CapturedLogs, enters_a_block: bool
 ) -> None:
+    """SPAN-3."""
     configure("step-service")
     step = StepTimer(STEP_EVENT, logging.getLogger(STEP_LOGGER))
 

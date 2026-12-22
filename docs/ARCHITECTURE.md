@@ -64,8 +64,8 @@ Module owners in `logline`:
   assignments that are a host's own logging setup. No other module holds a copy of them. The same file holds
   `shared_fields`, the type, use and class (where it has one) of each field shared across apps, and the type and
   use of each base key; `standard` reads only the names of the base keys, the descriptions and classes are for
-  people and for readers outside the package. `scripts/generate_readme_tables.py` reads the file and writes the README's
-  tables The record and Shared fields; its `--check` is a step of `scripts/run_static_checks.sh`.
+  people and for readers outside the package. `scripts/generate_standard_tables.py` reads the file and writes the
+  logging standard's tables The record and Shared fields; its `--check` is a step of `scripts/run_static_checks.sh`.
 - `check` owns the checker of those rules over one Python source: `check`, `Finding` and `Rule`. It parses text
   and never imports the checked code. It uses only the standard library and `standard`, no runtime module
   imports it, and an import contract and a test over its import statements hold both. It is public

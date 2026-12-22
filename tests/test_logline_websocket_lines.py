@@ -163,12 +163,14 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     implementation: str,
     absent_events: set[str],
 ) -> None:
+    """EVENT-2."""
     configure("socket-service")
 
     _serve_sessions([session], implementation, concurrently=False)
 
     logs = captured_logs()
     (line,) = session_lines(logs)
+    assert line["event"] == "websocket.ended"
     assert session.expected.items() <= line.items()
     allowed = {
         *BASE_KEYS,

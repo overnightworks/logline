@@ -107,7 +107,7 @@ _count_output = methodcaller("add", output_tokens=_COUNT)
 def test_a_step_line_is_written_through_the_logger_the_caller_names_without_configure(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Reads the logger directly through caplog, not through uvicorn and stdout.
+    """EVENT-4: Reads the logger directly through caplog, not through uvicorn and stdout.
 
     A host that never calls `configure` is the case under test, and `configure` would replace
     the host's own logging setup.
@@ -140,24 +140,22 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
 @pytest.mark.parametrize(
     ("calls", "ending", "level", "outcome", "extra"),
     [
-        pytest.param([], _Ending.BLOCK, _INFO, Outcome.OK, {}, id="succeeds"),
-        pytest.param(
-            [], _Ending.RAISING_BLOCK, _ERROR, Outcome.FAILED, _FAILED_BY_EXCEPTION, id="fails"
-        ),
+        pytest.param([], _Ending.BLOCK, _INFO, "ok", {}, id="succeeds"),
+        pytest.param([], _Ending.RAISING_BLOCK, _ERROR, "failed", _FAILED_BY_EXCEPTION, id="fails"),
         pytest.param(
             [_handled],
             _Ending.RAISING_BLOCK,
             _WARNING,
-            Outcome.FAILED,
+            "failed",
             _FAILED_BY_EXCEPTION,
             id="fails-and-its-unit-goes-on",
         ),
-        pytest.param([_degraded], _Ending.BLOCK, _WARNING, Outcome.OK, {}, id="degraded"),
+        pytest.param([_degraded], _Ending.BLOCK, _WARNING, "ok", {}, id="degraded"),
         pytest.param(
             [_refuse],
             _Ending.BLOCK,
             _INFO,
-            Outcome.REFUSED,
+            "refused",
             {"reason": _REFUSAL_REASON},
             id="refused",
         ),
@@ -165,7 +163,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_degraded, _refuse],
             _Ending.BLOCK,
             _WARNING,
-            Outcome.REFUSED,
+            "refused",
             {"reason": _REFUSAL_REASON},
             id="refused-and-degraded",
         ),
@@ -173,7 +171,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_fail],
             _Ending.BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             {"reason": _FAILURE_REASON},
             id="fail-without-an-exception",
         ),
@@ -181,7 +179,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_handled, _fail],
             _Ending.BLOCK,
             _WARNING,
-            Outcome.FAILED,
+            "failed",
             {"reason": _FAILURE_REASON},
             id="fail-without-an-exception-and-its-unit-goes-on",
         ),
@@ -189,7 +187,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_ok_reason],
             _Ending.BLOCK,
             _INFO,
-            Outcome.OK,
+            "ok",
             {"reason": _OK_REASON},
             id="ok-with-a-reason",
         ),
@@ -197,7 +195,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_ok_reason, _refuse],
             _Ending.BLOCK,
             _INFO,
-            Outcome.REFUSED,
+            "refused",
             {"reason": _REFUSAL_REASON},
             id="refuse-after-reason-replaces-it",
         ),
@@ -205,7 +203,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_ok_reason, _fail],
             _Ending.BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             {"reason": _FAILURE_REASON},
             id="fail-after-reason-replaces-it",
         ),
@@ -213,7 +211,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_ok_reason],
             _Ending.RAISING_BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             _FAILED_BY_EXCEPTION,
             id="exception-after-reason-fails-without-it",
         ),
@@ -221,7 +219,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_ok_reason, _end_cancelled],
             _Ending.NO_BLOCK,
             _INFO,
-            Outcome.CANCELLED,
+            "cancelled",
             {},
             id="cancellation-after-reason-carries-none",
         ),
@@ -229,7 +227,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_fail, _refuse],
             _Ending.BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             {"reason": _FAILURE_REASON},
             id="refuse-after-fail-changes-nothing",
         ),
@@ -237,7 +235,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_refuse, _fail],
             _Ending.BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             {"reason": _FAILURE_REASON},
             id="fail-after-refuse-fails-the-step",
         ),
@@ -245,7 +243,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_degraded, _fail],
             _Ending.BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             {"reason": _FAILURE_REASON},
             id="a-degraded-step-that-fails-stays-at-error",
         ),
@@ -253,7 +251,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_refuse],
             _Ending.RAISING_BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             _FAILED_BY_EXCEPTION,
             id="exception-after-refuse-fails-without-the-refusal-reason",
         ),
@@ -261,7 +259,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_fail],
             _Ending.RAISING_BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             {"reason": _FAILURE_REASON, "error_type": "ValueError"},
             id="exception-after-fail-carries-both",
         ),
@@ -273,7 +271,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             ],
             _Ending.BLOCK,
             _INFO,
-            Outcome.OK,
+            "ok",
             {"input_tokens": _COUNT, "output_tokens": _COUNT, "agent_id": _LATER_AGENT_ID},
             id="add-puts-counts-on-the-line-and-a-later-value-wins",
         ),
@@ -281,7 +279,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_count_output, _end],
             _Ending.NO_BLOCK,
             _INFO,
-            Outcome.OK,
+            "ok",
             {"output_tokens": _COUNT},
             id="end-writes-the-line-of-a-step-without-a-block",
         ),
@@ -289,7 +287,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_fail, _end],
             _Ending.NO_BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             {"reason": _FAILURE_REASON},
             id="end-after-fail-writes-the-failure",
         ),
@@ -297,7 +295,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_refuse, _end],
             _Ending.NO_BLOCK,
             _INFO,
-            Outcome.REFUSED,
+            "refused",
             {"reason": _REFUSAL_REASON},
             id="end-after-refuse-writes-the-refusal",
         ),
@@ -305,7 +303,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_count_output, _end_cancelled],
             _Ending.NO_BLOCK,
             _INFO,
-            Outcome.CANCELLED,
+            "cancelled",
             {"output_tokens": _COUNT},
             id="end-cancelled-writes-the-line-of-a-step-without-a-block",
         ),
@@ -313,7 +311,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_fail, _end_cancelled],
             _Ending.NO_BLOCK,
             _INFO,
-            Outcome.CANCELLED,
+            "cancelled",
             {},
             id="end-cancelled-after-fail-carries-no-reason",
         ),
@@ -321,7 +319,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_refuse, _end_cancelled],
             _Ending.NO_BLOCK,
             _INFO,
-            Outcome.CANCELLED,
+            "cancelled",
             {},
             id="end-cancelled-after-refuse-carries-no-reason",
         ),
@@ -329,7 +327,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_handled, _end_cancelled],
             _Ending.NO_BLOCK,
             _INFO,
-            Outcome.CANCELLED,
+            "cancelled",
             {},
             id="end-cancelled-after-handled-stays-at-info",
         ),
@@ -337,7 +335,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_degraded, _end_cancelled],
             _Ending.NO_BLOCK,
             _WARNING,
-            Outcome.CANCELLED,
+            "cancelled",
             {},
             id="end-cancelled-after-degraded-is-a-warning",
         ),
@@ -345,7 +343,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_count_output, _end_failed],
             _Ending.NO_BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             {"output_tokens": _COUNT, "error_type": "ValueError"},
             id="end-failed-writes-the-failure-of-a-step-without-a-block",
         ),
@@ -353,7 +351,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_fail, _end_failed],
             _Ending.NO_BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             {"reason": _FAILURE_REASON, "error_type": "ValueError"},
             id="end-failed-after-fail-carries-both",
         ),
@@ -361,7 +359,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_handled, _end_failed],
             _Ending.NO_BLOCK,
             _WARNING,
-            Outcome.FAILED,
+            "failed",
             _FAILED_BY_EXCEPTION,
             id="end-failed-after-handled-is-a-warning",
         ),
@@ -369,7 +367,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
             [_degraded, _end_failed],
             _Ending.NO_BLOCK,
             _ERROR,
-            Outcome.FAILED,
+            "failed",
             _FAILED_BY_EXCEPTION,
             id="end-failed-after-degraded-stays-an-error",
         ),
@@ -380,9 +378,10 @@ def test_a_step_writes_exactly_one_line_with_its_outcome_and_level(
     calls: list[_Call],
     ending: _Ending,
     level: int,
-    outcome: Outcome,
+    outcome: str,
     extra: dict[str, str | int],
 ) -> None:
+    """EVENT-3, EVENT-5, EVENT-6 and EVENT-7."""
     failure = ValueError(_FAILURE_MESSAGE)
 
     with _expected_to_raise(ending):
@@ -392,7 +391,7 @@ def test_a_step_writes_exactly_one_line_with_its_outcome_and_level(
     line = vars(record)
     assert record.getMessage() == _EVENT
     assert line["agent_id"] == extra.get("agent_id", _AGENT_ID)
-    assert (record.levelno, line["outcome"]) == (level, outcome.value)
+    assert (record.levelno, line["outcome"]) == (level, outcome)
     assert isinstance(line["duration_ms"], float)
     assert line["duration_ms"] >= 0
     assert {key: line[key] for key in extra} == extra
@@ -449,6 +448,7 @@ def test_a_step_ended_once_writes_no_second_line_for_a_later_ending(
     ],
 )
 def test_a_steps_exception_leaves_the_block_as_the_same_object(calls: list[_Call]) -> None:
+    """EVENT-5."""
     failure = ValueError(_FAILURE_MESSAGE)
     timer = _timer()
 
@@ -471,7 +471,7 @@ def test_a_steps_exception_leaves_the_block_as_the_same_object(calls: list[_Call
 def test_a_failed_steps_line_carries_neither_the_message_nor_a_traceback(
     step_records: pytest.LogCaptureFixture, calls: list[_Call], ending: _Ending
 ) -> None:
-
+    """EVENT-6."""
     with _expected_to_raise(ending):
         _run(_timer(), calls, ending, ValueError(_FAILURE_MESSAGE))
 
@@ -533,6 +533,7 @@ def test_a_step_counts_from_its_construction_not_from_the_block(
 def test_the_first_output_mark_keeps_only_the_first_call(
     step_records: pytest.LogCaptureFixture, clock: _Clock
 ) -> None:
+    """EVENT-8."""
     with _timer() as step:
         clock.advance(_SECONDS_BEFORE_FIRST_OUTPUT)
         step.first_output()
@@ -579,6 +580,7 @@ def _run_of_a_repeating_background_job(failed_runs: FailedRuns, *, fails: bool) 
 def test_a_failing_repeating_run_writes_its_first_failure_as_a_warning_with_its_reason(
     step_records: pytest.LogCaptureFixture,
 ) -> None:
+    """EVENT-9."""
     failed_runs = FailedRuns()
 
     _run_of_a_repeating_background_job(failed_runs, fails=True)
@@ -594,6 +596,7 @@ def test_a_failing_repeating_run_writes_its_first_failure_as_a_warning_with_its_
 def test_the_runs_after_the_first_failure_of_a_streak_write_no_line(
     step_records: pytest.LogCaptureFixture,
 ) -> None:
+    """EVENT-9."""
     failed_runs = FailedRuns()
     _run_of_a_repeating_background_job(failed_runs, fails=True)
     step_records.clear()
@@ -607,6 +610,7 @@ def test_the_runs_after_the_first_failure_of_a_streak_write_no_line(
 def test_the_recovery_writes_an_info_line_counting_the_failed_runs_of_the_streak(
     step_records: pytest.LogCaptureFixture,
 ) -> None:
+    """EVENT-9."""
     failed_runs = FailedRuns()
     for _ in range(3):
         _run_of_a_repeating_background_job(failed_runs, fails=True)

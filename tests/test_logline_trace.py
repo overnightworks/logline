@@ -280,6 +280,7 @@ def _sessions_upgraded_with(
 def test_an_incoming_traceparent_on_the_upgrade_gives_the_session_its_trace_id_and_parent_span(
     captured_logs: CapturedLogs, implementation: str
 ) -> None:
+    """SPAN-2."""
     upgrade = {
         "traceparent": INCOMING_TRACEPARENT,
         "tracestate": _INCOMING_TRACESTATE,

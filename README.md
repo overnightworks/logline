@@ -3,7 +3,8 @@
 The fleet's shared Python logger. Every app and service that calls it writes the same JSON record to
 stdout, one request line per HTTP request, and carries W3C trace context across calls. It builds on
 [structlog](https://www.structlog.org/) and [opentelemetry-api](https://opentelemetry.io/docs/languages/python/);
-it imports no web framework. The reader is the developer who wires a host in.
+it imports no web framework. The reader is the developer who wires a host in; what a line must look like
+is the [logging standard](docs/logging-standard.md).
 
 Distribution `overnightworks-logline`, import package `logline`.
 
@@ -81,40 +82,6 @@ if __name__ == "__main__":
   `set_sub` itself.
 - `set_route(scope, template)` names the route of an answer the framework leaves without one; see
   [The request line](#the-request-line).
-
-## The record
-
-Every line, from structlog, from the standard library, from uvicorn and from other libraries, is one JSON
-object with these keys, plus the key-value fields the caller adds:
-
-<!-- generated from src/logline/standard.json by scripts/generate_readme_tables.py: record -->
-
-| Key | Type | Use |
-|---|---|---|
-| `ts` | string | ISO 8601, UTC |
-| `level` | string | the level's name, as Levels lists them |
-| `service` | string | the name given to `configure` |
-| `version` | string, `null` for none | the environment variable `SERVICE_VERSION` at `configure`, `null` when it is unset or empty |
-| `logger` | string | the logger's name |
-| `event` | string | the message |
-| `trace_id` | 32 hex digits, `null` for none | the running trace's id: the request's, the WebSocket session's or the turn's; `null` outside a trace |
-
-<!-- end generated: record -->
-
-A line that closes a piece of work also names it: `span_id` is the span the line closes, and
-`parent_span_id` the span that started it, `null` for a trace's first span or outside a trace. Those are the lines
-the middleware writes for a request and a WebSocket session and every `StepTimer` line; no other line carries
-them ([Spans](#spans)). The two names are `closing_line_keys` in `src/logline/standard.json`.
-
-A caller's own field named like one of these keys (`base_keys` in `src/logline/standard.json`) is overwritten. The
-scalar rule holds on both write paths: only text, numbers, booleans and `null` reach the line, so an object or a
-nested value is dropped from a structlog event as from a standard-library record's `extra=` fields. A caller's field
-cannot override these keys or, on the standard-library path, `event`; neither path copies a caller's `exception` (the
-key the traceback renders into), and the standard-library path drops uvicorn's `color_message`. A `nan` or infinite
-number is written `null`, never `NaN` or `Infinity`. An
-exception renders as Python's text traceback in `exception`: its frames, its message and the whole chain
-(`__cause__`, `__context__`, the members of an `ExceptionGroup`), never local variables.
-An image build bakes `SERVICE_VERSION` from the release it builds.
 
 ## The request line
 
@@ -378,16 +345,8 @@ a WebSocket session or a turn.
 
 ### Spans
 
-A line that closes a piece of work is also its span: it names itself and the span that started it, so the lines of
-one `trace_id` rebuild the tree of what called what and where the time went, with no tracing library in the host
-and no span store. The closing lines are the request line, the WebSocket session line and every `StepTimer` line;
-each carries `span_id` and `parent_span_id`, 16 lowercase hex digits. Every other line, the lifespan lines, the
-crash lines, asyncio's lines and uvicorn's lines among them, carries neither.
-
-| Line | `span_id` | `parent_span_id` |
-|---|---|---|
-| request, session | the span logline opens for it, the one `traceparent` hands on | the incoming `traceparent`'s span id, `null` for a new trace |
-| step | the span its block opened | the span current when the block was entered: the request's, the session's, the sender's inside a turn, or an outer step's |
+What a closing line's `span_id` and `parent_span_id` are is the logging standard's
+[Spans](docs/logging-standard.md#spans).
 
 The current span lives in OpenTelemetry's context, as the trace does; logline keeps no copy of it. A call a host
 makes inside a step carries the step's span, so the callee's request line has the step's `span_id` as its
@@ -529,9 +488,8 @@ them.
 
 ## Never logged
 
-At the default level and above, no line carries credentials, tokens, cookies, header values, contents (bodies,
-messages, prompts, transcripts, audio) or raw paths and query strings: logline writes none of them, and a host
-adds none through a field, so it logs ids and the `trace_id`. At `LOG_LEVEL=debug`, DEBUG records of other
+What no line may carry is the logging standard's
+[content rule](docs/logging-standard.md#never-logged). At `LOG_LEVEL=debug`, DEBUG records of other
 libraries pass as those libraries write them, and some of those write paths, query strings, header values or
 frames; logline neither masks nor caps them. `configure` also does the following at every `LOG_LEVEL`; a cap only
 raises the floor, so a stricter `LOG_LEVEL` silences the capped logger too:
@@ -558,59 +516,10 @@ raises the floor, so a stricter `LOG_LEVEL` silences the capped logger too:
 
 ## Fleet standard: logging through logline
 
-The rules for what a covered host logs and how. What a line never carries is [Never logged](#never-logged).
+logline owns the fleet standard for where every covered server, app and library logs, how, and what a line
+says: [docs/logging-standard.md](docs/logging-standard.md).
 
-### Who is covered, from when
-
-- Every fleet repository whose code runs as a deployed process: a server, a worker or an app.
-- Every library whose code runs on a hop of such a process.
-- Not covered: forks of third-party projects, pure command-line tools, and code that runs in a person's browser,
-  which is no deployed process; the server end of the connection it opens logs that hop.
-- New code complies at once; existing repositories adopt now.
-- `service` is one name per deployed process: the app's main process takes the app's name, every other
-  process `<app>-<role>`, such as `presentator-worker`.
-- The rules a machine can check: a released logline tag, a literal event name of the form below, no
-  value formatted into a message, no field from the deny list, and no logging setup of the
-  host's own. `logline.check` judges them (see [Checking a host's source](#checking-a-hosts-source)). The
-  record drops a field on the deny list.
-- The deny list, the event-name pattern, the calls and assignments that are a host's own logging setup, the
-  record's base keys, the keys of a closing line and the shared fields (`shared_fields`) are the data file
-  `src/logline/standard.json` in the logline package, which owns them; `logline.standard` reads the rules and
-  the names of the base keys, while the `type` and `use` of each key and field and the classes are for people
-  and for readers outside the package. The tables The record and [Shared fields](#shared-fields) are generated
-  from it.
-- Whether the log points, levels and single errors are right is judged by a scheduled audit.
-
-### Where to log
-
-| Point | Level |
-|---|---|
-| Inbound HTTP request (the middleware writes it) | info |
-| Unit of work that is not an HTTP request (a turn, a job run, a queue message), one line at its end | info; error when it failed |
-| Step inside a unit (each outbound call to another process, each wait or compute stage the caller waits on), one line at its end | info; warning when it failed and the unit went on; error when the unit failed with it |
-| State change of a domain object | info |
-| Refusal, with `reason` | info |
-| Background run | info; a run that found no work writes no line, a run with work writes one line with its counts, a failing repeating run writes its first failure (warning, with its `reason`) and its recovery (info); `failed_run_count` stands on the recovery only and counts the failed runs of the streak, and the runs between write no line (`FailedRuns` keeps the count) |
-| Process start, ready and stop | info |
-| Error, once, where the exception stops | error |
-
-Not logged: start lines of short steps, lines per item, per frame, per chunk or per token, a second request
-line, the same error at each layer.
-
-### Event names
-
-`event` is a literal `<noun>.<verb_past>` (the pattern is `event_name_pattern` in `standard.json`), with no service prefix and no values, such as
-`turn.ended`, `hearing.ended` or `sign_in.refused`. The request line is `request.ended` with `outcome`
-(`REQUEST_EVENT`), and the WebSocket session line is `websocket.ended` (`WEBSOCKET_EVENT`).
-
-- `.ended` closes a timed step and always carries `duration_ms`, `outcome`, `span_id` and `parent_span_id`; a
-  hand-written `.ended` line carries no span, so a step is written by `StepTimer`.
-- `.started` is only for a process or for work that runs for minutes.
-- `.failed` is an error outside a timed step.
-
-One event per step, whatever its outcome.
-
-### Crashes and warnings
+## Crashes and warnings
 
 `configure` replaces Python's plain-text stderr output of four failures, and asyncio's free-text records, with one
 coded line each on stdout, so a host installs no hook of its own. These events and their `error_type` values are public: renaming one is a breaking change.
@@ -648,230 +557,6 @@ Named gaps, each with its owner:
   pulls the work to name its failures and carry their trace.
 - An end the process cannot see (an OOM kill, SIGKILL) writes no line. The platform owns it: today the pod's last
   termination reason shows it, and one kill raises no alert.
-
-### Shared fields
-
-The same name and type in every app. A new field is an id, a number whose name carries its unit, or a code
-from a closed set.
-
-<!-- generated from src/logline/standard.json by scripts/generate_readme_tables.py: shared_fields -->
-
-| Field | Type | Use |
-|---|---|---|
-| `duration_ms` | number | the step's start to the line's `ts`, on a monotonic clock, each process measuring its own |
-| `first_output_ms` | number | the time to the first output, streaming steps only |
-| `outcome` | an `Outcome` value (The helpers) | on every `.ended` line |
-| `span_id` | 16 hex digits, `null` for none | the span a closing line is |
-| `parent_span_id` | 16 hex digits, `null` for none | the span that started it |
-| `reason` | code from a closed set in the app | why it was refused, failed or ended |
-| `error_type` | string | the exception's class name |
-| `status` | integer | the HTTP status of an outbound call, or the status the client got for a WebSocket upgrade the app did not accept |
-| `close_code` | integer | the close code of a WebSocket session, from the closed set the protocol defines |
-| `sub` | string | the person |
-| `ip` | string, `null` for none | the client address |
-
-<!-- end generated: shared_fields -->
-
-A field named `<entity>_id` is a string, a durable id. A field named `<noun>_count`, `<noun>_bytes`,
-`<noun>_tokens` or `<noun>_ms` is a number, and the unit is in the name. `span_id` and `parent_span_id` are
-described in [Spans](#spans), `ip` in [The client address](#the-client-address).
-
-`shared_fields` in `src/logline/standard.json` is an object keyed by field name; each entry has a `type` and a
-`use`, free text for people with inline code and no links, and a `class` only where the field has one. A field has at
-most one class. The set holds `person`, a field whose value identifies or locates a person; `sub` and `ip` are
-`person`, and the person's id is written `sub`, never `subject_id` or `user_id` (both are on the deny list).
-`person` wins over any class a later addition brings, so a field that is `person` stays `person`. A reader that must
-refuse every field naming a person refuses every name whose `class` is `person`. `base_keys` is an object of the same
-shape for the record's keys, without a class. The two tables follow the order of the entries in the file, which no
-reader may take as an order.
-
-### Levels
-
-- `info`: something happened as designed, a refusal included.
-- `warning`: degraded, but the unit went on.
-- `error`: a unit or step failed and its unit did not go on.
-- `critical`: the process cannot go on, or data is at risk.
-- `debug`: developer detail.
-
-### The helpers
-
-`Outcome` is the one owner of the four `outcome` values (`ok`, `refused`, `failed`, `cancelled`), a `StrEnum`
-that writes as its text. `StepTimer` writes a step's one `.ended` line, as `with` or `async with`:
-
-```python
-import logging
-
-from logline import StepTimer
-
-_LOGGER = logging.getLogger(__name__)
-
-
-async def ask_model(client, request):
-    async with StepTimer("model_request.ended", _LOGGER, agent_id=request.agent_id) as step:
-        async for chunk in client.stream(request):
-            step.first_output()
-            yield chunk
-```
-
-- The line goes through the standard-library logger the caller names, a library's own, so a host without
-  `configure` gets an ordinary record under its own logging setup, and one with `configure` gets the JSON
-  line with the running request's `trace_id`. A sync `with` on a worker thread (`asyncio.to_thread`, a sync
-  endpoint, `run_in_executor`) carries the request's `trace_id` too.
-- The timer starts when it is constructed, not when the block is entered. A step that began earlier, such as
-  a wait whose start a host keeps as a `time.perf_counter()` value, passes it as the keyword `started_at`,
-  and `duration_ms` and `first_output_ms` count from it; a value later than `time.perf_counter()` raises
-  `ValueError` at construction. `started_at` is no step field name: `add` drops it. The line carries the
-  step's id fields (scalars), `duration_ms` on the request line's clock and rounding, and `outcome`; it is
-  written in `finally`, so a failed or cancelled step still leaves it.
-- The timer owns the keys `duration_ms`, `outcome`, `reason`, `first_output_ms`, `error_type`, `started_at`,
-  `span_id` and `parent_span_id`: a field of one of those names is dropped. A field named like an attribute of `logging.LogRecord` (`name`, `module`,
-  `process`, `thread`, `args`, `message`, ...) raises `ValueError` when the timer is constructed, because the
-  standard library refuses it as an `extra` key.
-- A block that ends normally is `ok`. `step.reason(code)` gives that `ok` line a `reason`, such as `silence` for
-  a wait that ended because the speaker stopped; a later `refuse` or `fail` replaces it, and a failed or
-  cancelled end by exception carries none of it. `step.refuse(reason)` makes it `refused` with `reason`, a code from the
-  app's closed set. `step.first_output()` adds `first_output_ms`, from the first call only.
-- An `Exception` makes it `failed` with `error_type`, the class name, and propagates unchanged. The line
-  never carries the message or a traceback: the layer where the exception stops logs it. After
-  `step.refuse(reason)`, an exception that leaves the block makes it `failed` with `error_type` and without
-  the refusal's `reason`.
-- Any other `BaseException` (`asyncio.CancelledError`, `GeneratorExit`) makes it `cancelled` without
-  `error_type`, and propagates.
-- `FailedRuns` keeps the failed runs of one repeating background run and writes no line; the host's `StepTimer` does.
-  `fail(step, reason)` counts a failed run and returns `True` only for the first of its streak, which it marks on
-  `step` as failed with `reason` and handled, so the line is a warning; for the runs after it write no line.
-  `recover(step)` returns `True` only after a streak and adds `failed_run_count`, the streak's length, to `step`;
-  `failing` says whether a streak is open:
-
-  ```python
-  failed_runs = FailedRuns()
-
-
-  async def run_once(repeat):
-      step = StepTimer("sync.ended", _LOGGER, source_id=repeat.source_id)
-      try:
-          await repeat.work()
-      except SyncError as error:
-          if failed_runs.fail(step, error.reason):
-              step.end()
-          return
-      if failed_runs.recover(step):
-          step.end()
-  ```
-
-- `step.add(**fields)` sets more fields before the line is written, such as a count known only at the end. It
-  follows the construction rules: a name of a `logging.LogRecord` attribute raises `ValueError`, which inside a
-  block fails that block like any other `Exception`; a timer key is dropped, and a later value for the same key,
-  the constructor's included, replaces the earlier one.
-- `step.fail(reason)` ends a block that ends normally as `failed` with `reason`, a code from the app's closed
-  set, and without `error_type`. When an exception leaves the block after `fail`, the line is `failed` with
-  both `error_type` and `reason`. `fail` wins over `refuse` in either order. A `cancelled` step carries
-  neither, whatever `fail` said.
-- `step.end()` writes the line now, as a block that ends normally would, for a step that no `with` block
-  surrounds, such as a wait that spans WebSocket events. `step.end_cancelled()` writes it now as `cancelled`,
-  at INFO, without `error_type` and `reason`, as a block that a cancellation leaves would: for a step whose
-  task is cancelled before a block surrounds it, ended from the task's done callback. `step.end_failed(error)`
-  writes it now as a block that the `Exception` `error` leaves would: `failed` with `error_type`, beside `reason`
-  when `fail` named one, at ERROR or at WARNING after `handled()`; for a step ended by an exception that no block
-  caught, such as a stream's run summary. It neither raises nor keeps `error`. The line is written once: after any
-  of them, a later `end()`, `end_cancelled()`, `end_failed()` or block exit writes nothing more.
-- Entering the block opens the step's span under the current one, and it stays current until the block ends: a step
-  inside it, `outgoing_headers()` and `current_traceparent()` name it. The line carries its `span_id` and
-  `parent_span_id` and the `trace_id` of the trace it was opened in, wherever it is written, so a block that ends in
-  another task or turn still writes all three from one trace. When the block ends, the previous span is current
-  again, unless the block ends in another context than it began in, whose current span stays as it is. A step no
-  block surrounds takes a fresh span when `end()`, `end_cancelled()` or `end_failed()` writes its line, under the
-  current span; one that ends inside its block writes the block's span. A step whose line `end()`,
-  `end_cancelled()` or `end_failed()` already wrote opens no span when it is then entered as a block: a call or
-  step inside names the span the block ran under.
-  A step outside any trace has no span: `span_id` and `parent_span_id` are `null`, and it starts no trace.
-- The line is at INFO. `step.degraded()` makes it a warning, such as a `refused` call the unit retried. A
-  `failed` step is at ERROR, or at WARNING after `step.handled()` when its unit goes on; a step that is
-  degraded and failed unhandled stays at ERROR.
-- A step inside an async generator keeps its span current between two `yield`s, so a call the generator makes
-  names the step. The cost is on the consumer: its steps between two `yield`s name the generator's step as their
-  parent, and after a `break` without `aclosing` the dropped step stays the parent of the consumer's later steps
-  until the unit ends. The dropped step's own line is still written with its own trace and span at garbage
-  collection. A host wraps such a generator in `contextlib.aclosing` so the line is written where the generator is
-  used:
-
-```python
-from contextlib import aclosing
-
-async with aclosing(ask_model(client, request)) as chunks:
-    async for chunk in chunks:
-        ...
-```
-
-### Errors
-
-- The layer where the exception stops writes the one line; a layer that re-raises writes none.
-- A failed timed step is its own `.ended` line with `outcome` `failed` (`StepTimer` writes it), and `error_type`
-  when an exception ended it; `fail(reason)` ends it with `reason` and no `error_type`.
-- A traceback goes only on an exception the code did not expect.
-- A step line is written in `finally`, so a failed or cancelled step still leaves it.
-
-### Correlation
-
-`trace_id` is the one correlation id. Every outbound call and every message of a unit carries it
-([Trace context](#trace-context)). The service where a turn begins starts the turn's trace, and every later
-message of the turn carries it, a call back to that service included.
-
-### A library on a hop
-
-- A host owns a process's entry point; a library on a hop is code imported into it; one repository may hold both.
-- Only the host calls `configure` and adds the middleware; a cap on another library's logger lives in `configure`.
-- A library logs through a standard-library logger named under its package: the literal event as the message,
-  fields in `extra=`, timed steps through logline's `StepTimer` on that logger. It never calls `configure` or structlog.
-- The code in the same process that makes a call or runs a wait writes its step line; its caller writes no line
-  for the same step.
-- Whoever takes a unit off a wire or a timer, host or library, writes its unit line and starts its trace through
-  logline's helper.
-- A library's event names are public: renaming one is **Breaking** on its release page.
-
-### Deviations
-
-A deviation is a request that names its enduring harm. logline's head reviews it and only the operator rules
-it. A ruled deviation is recorded here; none is recorded today.
-
-### The target picture
-
-One spoken turn across three services. After the first line, `version`, `logger` and the full `trace_id` are
-cut for width only.
-
-```json
-{"ts":"2026-11-15T16:02:11.640113Z","level":"info","service":"speech","version":"1.9.0","logger":"speech_service.live_session","event":"turn_end_wait.ended","trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","duration_ms":640.0,"outcome":"ok","reason":"silence","item_id":"item_81c2"}
-{"ts":"2026-11-15T16:02:11.982260Z","level":"info","service":"speech","event":"hearing.ended","trace_id":"4bf92f35","duration_ms":342.1,"outcome":"ok","item_id":"item_81c2","audio_ms":3120,"partial_count":2}
-{"ts":"2026-11-15T16:02:11.991402Z","level":"info","service":"hopin","event":"transcript_relay.ended","trace_id":"4bf92f35","duration_ms":8.6,"outcome":"ok","room_id":"room_5d0e","agent_id":"agent_19"}
-{"ts":"2026-11-15T16:02:12.066318Z","level":"info","service":"personas","event":"turn_setup.ended","trace_id":"4bf92f35","duration_ms":71.3,"outcome":"ok","agent_id":"agent_19"}
-{"ts":"2026-11-15T16:02:13.310247Z","level":"info","service":"personas","event":"model_request.ended","trace_id":"4bf92f35","duration_ms":1243.9,"first_output_ms":418.2,"outcome":"ok","status":200,"input_tokens":5210,"output_tokens":64}
-{"ts":"2026-11-15T16:02:15.202431Z","level":"info","service":"speech","event":"speak.ended","trace_id":"4bf92f35","duration_ms":1876.4,"first_output_ms":186.5,"outcome":"ok","audio_ms":4100,"character_count":61}
-{"ts":"2026-11-15T16:02:15.204018Z","level":"info","service":"speech","event":"request.ended","trace_id":"4bf92f35","outcome":"ok","method":"POST","route":"/v1/audio/speech","status":200,"duration_ms":1878.0,"sub":"9d2c4b1e-6f0a-4c3d-8a77-1b5e0c9f2d41","ip":"10.42.1.17"}
-{"ts":"2026-11-15T16:02:15.217306Z","level":"info","service":"hopin","event":"speak.ended","trace_id":"4bf92f35","duration_ms":1893.2,"first_output_ms":201.7,"outcome":"ok","room_id":"room_5d0e","agent_id":"agent_19"}
-{"ts":"2026-11-15T16:02:15.222540Z","level":"info","service":"hopin","event":"request.ended","trace_id":"4bf92f35","outcome":"ok","method":"POST","route":"/mcp","status":200,"duration_ms":1899.5,"sub":"c81f0a55-2b9e-4d17-9e3a-7f6d21a4b0c2","ip":"10.42.2.8"}
-{"ts":"2026-11-15T16:02:15.230077Z","level":"info","service":"personas","event":"turn.ended","trace_id":"4bf92f35","duration_ms":3235.0,"outcome":"ok","agent_id":"agent_19","model_request_count":1,"tool_call_count":1}
-```
-
-One web request with an outbound call and one error:
-
-```json
-{"ts":"2026-11-15T16:07:40.118204Z","level":"info","service":"skat","event":"token_exchange.ended","trace_id":"0af7651916cd43dd8448eb211c80319c","duration_ms":84.2,"outcome":"ok","status":200}
-{"ts":"2026-11-15T16:07:40.129733Z","level":"error","service":"skat","event":"sign_in.failed","trace_id":"0af76519","error_type":"OperationalError","exception":"Traceback (most recent call last):\n  ...\nsqlalchemy.exc.OperationalError: connection refused"}
-{"ts":"2026-11-15T16:07:40.131090Z","level":"info","service":"skat","event":"request.ended","trace_id":"0af76519","outcome":"failed","method":"GET","route":"/auth/callback","status":500,"duration_ms":96.7,"sub":null,"ip":"203.0.113.9"}
-```
-
-Why this log is the target:
-
-- **What happened:** each line is one finished thing under a fixed event name, and the ten lines are the turn's
-  whole path through three services under one `trace_id`.
-- **Where the time went:** `ts` minus `duration_ms` is a step's start, so the gaps between services are the
-  network. The turn takes about 2.5 s from the person's silence to the first audio: 640 ms wait, 342 ms hearing,
-  9 ms relay, 71 ms setup, 1244 ms model and 202 ms to first audio.
-- **Both sides of a hop:** `speak.ended` in speech and in hopin differ by 17 ms, so the relay is not the problem.
-- **What failed:** one error line names the exception's class and the frame that raised it, and the request line
-  shows the 500.
-- **What it leaves out:** transcripts, spoken text, prompts, tokens, paths, queries, start lines and per-chunk
-  lines. Ids point to the content instead.
 
 ## Testing a host
 

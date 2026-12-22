@@ -36,7 +36,10 @@ from tests.support.apps import (
 )
 from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.serving import Call, get, serve_requests
-from tests.support.standard import assert_carried_only_under_person_fields
+from tests.support.standard import (
+    assert_carried_only_under_person_fields,
+    denied_field_names,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
@@ -86,6 +89,7 @@ def test_the_method_of_a_line_is_a_standard_method_or_other(
 def test_the_route_of_a_line_is_the_template_the_framework_or_host_left_and_never_the_path(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, path: str, route: str | None, status: int
 ) -> None:
+    """RECORD-7."""
     (tmp_path / f"{_UNGUESSABLE_ID}.txt").write_text("static content")
 
     output, lines = serve_requests(
@@ -148,9 +152,11 @@ def test_a_request_whose_endpoint_raised_logs_500_and_a_traceback_without_its_lo
 def test_the_request_line_names_how_the_request_ended(
     capsys: pytest.CaptureFixture[str], path: str, status: int, outcome: Outcome
 ) -> None:
+    """EVENT-2."""
     _, lines = serve_requests(capsys, [get(path, **{"x-secret": "value"})])
 
     (line,) = lines.request_lines()
+    assert line["event"] == "request.ended"
     assert (line["status"], line["outcome"]) == (status, outcome.value)
 
 
@@ -214,6 +220,7 @@ def test_a_streamed_response_gets_one_line_when_its_last_chunk_is_sent(
 
 
 def test_each_request_gets_exactly_one_line(capsys: pytest.CaptureFixture[str]) -> None:
+    """EVENT-2."""
     _, lines = serve_requests(
         capsys, [get("/items/1"), get("/items/2"), get("/missing"), get("/async-sub")]
     )
@@ -278,6 +285,7 @@ def test_behind_a_trusted_proxy_the_ip_is_the_forwarded_client(
 def test_the_sub_and_the_client_address_stand_only_under_person_fields_of_the_line(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """RECORD-9, RECORD-10."""
     _, lines = serve_requests(
         capsys,
         [get("/async-sub", **{"x-forwarded-for": _FORWARDED_CLIENT})],
@@ -286,11 +294,14 @@ def test_the_sub_and_the_client_address_stand_only_under_person_fields_of_the_li
 
     (line,) = lines.request_lines()
     assert_carried_only_under_person_fields(line, SUB, _FORWARDED_CLIENT)
+    assert (line["sub"], line["ip"]) == (SUB, _FORWARDED_CLIENT)
+    assert {"subject_id", "user_id"} <= set(denied_field_names)
 
 
 def test_no_credential_header_query_or_body_reaches_any_line(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """RECORD-7."""
     call = Call(
         "/body?api_key=secret-query",
         method="POST",

@@ -74,6 +74,7 @@ def _span_of_traceparent(traceparent: object) -> str:
 def test_a_step_line_names_its_own_span_and_the_requests_span_as_its_parent(
     capsys: pytest.CaptureFixture[str], path: str
 ) -> None:
+    """SPAN-1, SPAN-2."""
     _, lines, _ = serve_requests_answered(capsys, [get(path, traceparent=INCOMING_TRACEPARENT)])
 
     (request,) = lines.request_lines()
@@ -109,6 +110,7 @@ def test_a_line_inside_a_work_item_of_the_default_executor_carries_the_requests_
 def test_a_request_line_names_its_span_with_the_incoming_span_as_parent_or_null(
     capsys: pytest.CaptureFixture[str], incoming: dict[str, str], parent_span_id: str | None
 ) -> None:
+    """SPAN-2."""
     _, lines, answers = serve_requests_answered(capsys, [get("/trace", **incoming)])
 
     (line,) = lines.request_lines()
@@ -120,6 +122,7 @@ def test_a_request_line_names_its_span_with_the_incoming_span_as_parent_or_null(
 def test_a_step_inside_a_step_names_the_outer_step_as_its_parent_and_hands_on_its_own_span(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """SPAN-2."""
     _, lines, answers = serve_requests_answered(
         capsys, [get("/span/nested", traceparent=INCOMING_TRACEPARENT)]
     )
@@ -177,6 +180,7 @@ def test_a_step_entered_after_its_line_was_written_leaves_a_step_inside_under_th
 def test_only_the_closing_lines_carry_the_standards_span_keys(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """SPAN-1."""
     _, lines, _ = serve_requests_answered(capsys, [get("/trace"), get("/step/ok")])
 
     all_lines = lines.all()
@@ -192,6 +196,7 @@ def test_only_the_closing_lines_carry_the_standards_span_keys(
 def test_a_step_in_a_turn_names_the_senders_span_as_its_parent(
     captured_logs: CapturedLogs, implementation: str
 ) -> None:
+    """SPAN-2."""
     played = play_turns(captured_logs, implementation, [turn(INCOMING_TRACEPARENT, "step")])
     lines = played.logs
 
@@ -212,6 +217,19 @@ def test_a_step_in_a_turn_without_a_valid_traceparent_names_the_turns_fresh_span
     assert _HEX_SPAN_ID.fullmatch(str(step["parent_span_id"]))
     (session,) = session_lines(lines)
     assert step["parent_span_id"] != session["span_id"]
+
+
+@pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
+def test_a_step_in_a_session_outside_a_turn_names_the_sessions_span_as_its_parent(
+    captured_logs: CapturedLogs, implementation: str
+) -> None:
+    """SPAN-2."""
+    played = play_turns(captured_logs, implementation, [turn(None, "step-after")])
+    lines = played.logs
+
+    (step,) = lines.of_logger(STEP_LOGGER)
+    (session,) = session_lines(lines)
+    assert (step["trace_id"], step["parent_span_id"]) == (session["trace_id"], session["span_id"])
 
 
 @pytest.mark.parametrize("implementation", WEBSOCKET_IMPLEMENTATIONS)
@@ -263,6 +281,7 @@ def test_a_step_run_after_one_closed_in_another_turn_belongs_to_the_current_turn
 def test_a_session_line_names_its_span_and_the_upgrades_span_as_parent_or_null(
     captured_logs: CapturedLogs, implementation: str
 ) -> None:
+    """SPAN-2."""
     played = play_turns(captured_logs, implementation, [turn(None, "step")])
     lines = played.logs
 

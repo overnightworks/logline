@@ -98,6 +98,7 @@ def test_no_websocket_path_query_header_or_frame_reaches_any_line(
     websocket_implementation: str,
     level: str | None,
 ) -> None:
+    """RECORD-7."""
     if level is not None:
         monkeypatch.setenv("LOG_LEVEL", level)
     configure("uvicorn-service")
@@ -128,6 +129,7 @@ def test_no_websocket_path_query_header_or_frame_reaches_any_line(
 
 
 def test_a_real_httpx_call_logs_no_line_with_its_url(capsys: pytest.CaptureFixture[str]) -> None:
+    """RECORD-7."""
     configure("clients")
 
     async def exercise(base_url: str) -> None:
