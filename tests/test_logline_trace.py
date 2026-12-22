@@ -63,16 +63,20 @@ def test_a_malformed_tracestate_member_stays_out_of_every_line_and_keeps_the_tra
     assert [line["trace_id"] for line in logs.request_lines()] == [INCOMING_TRACE_ID]
 
 
+_INCOMING_FLAGS = pytest.mark.parametrize("flags", ["01", "00"], ids=["sampled", "not-sampled"])
+
+
+@_INCOMING_FLAGS
 @pytest.mark.parametrize(
     ("path", "lines_in_the_request"),
     [("/trace", 2), ("/trace-sync", 3)],
 )
 def test_an_incoming_traceparent_gives_every_line_of_the_request_its_trace_id(
-    captured_logs: CapturedLogs, path: str, lines_in_the_request: int
+    captured_logs: CapturedLogs, path: str, lines_in_the_request: int, flags: str
 ) -> None:
     """CARRY-1, CARRY-2."""
     configure("trace-service")
-    traceparent = INCOMING_TRACEPARENT
+    traceparent = f"00-{INCOMING_TRACE_ID}-{INCOMING_SPAN_ID}-{flags}"
 
     body = _call(path, traceparent=traceparent, tracestate=_INCOMING_TRACESTATE)
 
@@ -85,7 +89,7 @@ def test_an_incoming_traceparent_gives_every_line_of_the_request_its_trace_id(
     outgoing = _traceparent(body)
     assert outgoing["trace_id"] == INCOMING_TRACE_ID
     assert outgoing["span_id"] != INCOMING_SPAN_ID
-    assert outgoing["flags"] == "01"
+    assert outgoing["flags"] == flags
     assert body["headers"]["tracestate"] == _INCOMING_TRACESTATE
 
 
@@ -289,12 +293,13 @@ def _sessions_upgraded_with(
     return list(zip(frames, lines, strict=True))
 
 
+@_INCOMING_FLAGS
 def test_an_incoming_traceparent_on_the_upgrade_gives_the_session_its_trace_id_and_parent_span(
-    captured_logs: CapturedLogs, implementation: str
+    captured_logs: CapturedLogs, implementation: str, flags: str
 ) -> None:
     """SPAN-2, CARRY-1, CARRY-22."""
     upgrade = {
-        "traceparent": INCOMING_TRACEPARENT,
+        "traceparent": f"00-{INCOMING_TRACE_ID}-{INCOMING_SPAN_ID}-{flags}",
         "tracestate": _INCOMING_TRACESTATE,
     }
 
@@ -304,7 +309,7 @@ def test_an_incoming_traceparent_on_the_upgrade_gives_the_session_its_trace_id_a
     assert outgoing
     assert outgoing["trace_id"] == INCOMING_TRACE_ID
     assert outgoing["span_id"] != INCOMING_SPAN_ID
-    assert outgoing["flags"] == "01"
+    assert outgoing["flags"] == flags
     assert frame["headers"] == {
         "traceparent": frame["traceparent"],
         "tracestate": _INCOMING_TRACESTATE,
