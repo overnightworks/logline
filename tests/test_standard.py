@@ -22,21 +22,16 @@ def test_the_event_pattern_refuses_a_message_a_prefix_and_a_missing_verb(event: 
     assert not EVENT_NAME_PATTERN.fullmatch(event)
 
 
-def _is_prose_without_links(use: str) -> bool:
-    return bool(use) and "](" not in use and "://" not in use
-
-
-def test_each_shared_field_states_its_type_its_use_and_at_most_one_class() -> None:
-    """RECORD-11."""
-    for name, entry in RULES["shared_fields"].items():
-        assert {"type", "use"} <= entry.keys() <= {"type", "use", "class"}, name
-        assert all(isinstance(value, str) for value in entry.values()), name
-        assert _is_prose_without_links(entry["use"]), name
-
-
-def test_each_base_key_states_its_type_and_its_use_without_a_class() -> None:
-    """RECORD-12."""
-    for name, entry in RULES["base_keys"].items():
-        assert entry.keys() == {"type", "use"}, name
-        assert all(isinstance(value, str) for value in entry.values()), name
-        assert _is_prose_without_links(entry["use"]), name
+@pytest.mark.parametrize(
+    ("section", "optional_keys"),
+    [("shared_fields", {"class"}), ("base_keys", set[str]())],
+    ids=["a shared field has at most one class", "a base key has no class"],
+)
+def test_each_entry_states_its_type_and_its_use_in_prose(
+    section: str, optional_keys: set[str]
+) -> None:
+    """RECORD-11, RECORD-12."""
+    for name, entry in RULES[section].items():
+        assert {"type", "use"} <= entry.keys() <= {"type", "use"} | optional_keys, name
+        assert all(isinstance(value, str) and value for value in entry.values()), name
+        assert "](" not in entry["use"] and "://" not in entry["use"], name

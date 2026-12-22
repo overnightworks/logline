@@ -123,7 +123,7 @@ Decided by the head.
 - JUDGE-7: Setup on a named library logger, such as `addFilter` or `setLevel` on
   `logging.getLogger("httpx")`, is not `own_setup`.
 - JUDGE-8: `uvicorn_log_config`: `uvicorn.run`, `uvicorn.main.run` or `uvicorn.Config` gets a `log_config` other
-  than `None`, or gets none while none of its options are hidden.
+  than a literal `None`, or no `log_config` while none of its options are hidden.
 - JUDGE-9: `uvicorn_log_level`: `uvicorn.run`, `uvicorn.main.run` or `uvicorn.Config` gets a `log_level`.
 - JUDGE-10: `uvicorn_options_hidden`: `uvicorn.run`, `uvicorn.main.run` or `uvicorn.Config` gets a `**` argument,
   a `*` argument or a positional argument after the app, which hide its options.
@@ -131,17 +131,17 @@ Decided by the head.
   `closing_event_suffix` (`.ended`), which only `StepTimer` writes with its span.
 - JUDGE-12: A logging call is `debug`, `info`, `warning`, `error`, `exception`, `critical` or `log` on a logger;
   its event is the first argument, the second for `log`.
-- JUDGE-13: A logger is the `logging` module, a binding from `logging.getLogger`, `structlog.get_logger`,
-  `structlog.stdlib.get_logger` or `.bind(...)`, or a name annotated `logging.Logger` or structlog's
-  `BoundLogger`.
+- JUDGE-13: A logger is the `logging` module, a result of `logging.getLogger`, `structlog.get_logger`,
+  `structlog.stdlib.get_logger` or `.bind(...)`, a name bound to one, or a name annotated `logging.Logger` or
+  structlog's `BoundLogger`.
 - JUDGE-14: The check resolves a file's imports, aliases included.
 - JUDGE-15: An event may name a module-level `Final` or `Final[str]` string constant of the file, or a member of
   its module-level `StrEnum` class assigned a string literal.
 - JUDGE-16: The check judges the literal such a constant or member stands for, its shape and `.ended` suffix, as
   one written at the call.
-- JUDGE-17: A name an enclosing function binds, one bound twice or without `Final`, an `auto()` member and a
-  constant or member of another file stay `event_not_literal`.
-- JUDGE-18: An event parameter of a function is literal when every call of that function in the file passes it a
+- JUDGE-17: A name stands for no constant or member where an enclosing function binds it, when it is bound twice
+  or without `Final`, as an `auto()` member or from another file.
+- JUDGE-18: An event parameter counts as literal when the file calls its function and every such call passes it a
   matching literal, constant or member; the check follows one hop.
 - JUDGE-19: A logging call whose event is a function parameter is `hand_written_ended` when some call of that
   function in the file passes it such a `.ended` literal.
@@ -195,9 +195,8 @@ What the check does not see, so a clean result is not a proof:
 Decided by the head.
 
 - RECORD-9: `sub` and `ip` are `person` fields of `shared_fields` in `src/logline/standard.json`.
-
-- RECORD-11: `shared_fields` is an object keyed by field name; each entry has a `type`, a `use` for people, with
-  inline code and no links, and at most one `class`, present only where the field has one.
+- RECORD-11: `shared_fields` is an object keyed by field name; each entry has a `type`, a `use` for people, which
+  may hold inline code and no link, and at most one `class`, present only where the field has one.
 - RECORD-12: `base_keys` is an object of the same shape for the record's keys, without a class.
 
 The class `person` marks a field whose value identifies or locates a person; it wins over any class a later
