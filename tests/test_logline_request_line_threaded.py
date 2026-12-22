@@ -1,10 +1,9 @@
 import pytest
 
-from logline import REQUEST_EVENT, Outcome, RequestLine, configure
+from logline import REQUEST_EVENT, Outcome
 from logline.standard import BASE_KEYS, CLOSING_LINE_KEYS
 from tests.support.apps import CANCELLED_PATH, HOST_ROUTE, UNAVAILABLE_PATH
 from tests.support.incoming_trace import INCOMING_SPAN_ID, INCOMING_TRACE_ID, INCOMING_TRACEPARENT
-from tests.support.loggers import CapturedLogs
 from tests.support.serving import Call, get
 from tests.support.standard import (
     REQUEST_LINE_FIELDS,
@@ -19,6 +18,7 @@ from tests.support.threaded_host import (
     HANDLED_EVENT,
     HOST_LOGGER,
     LOGGING_PATH,
+    NO_IP_PATH,
     NO_STATUS_PATH,
     OK_PATH,
     RAISES_PATH,
@@ -193,15 +193,12 @@ def test_a_threaded_host_follows_the_global_propagator_when_otel_propagators_is_
 
 
 def test_a_request_line_without_a_client_address_logs_null_for_ip_and_sub(
-    captured_logs: CapturedLogs,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """REQUEST-13."""
-    configure("request-service")
+    _, lines = serve_threaded_requests(capsys, [get(NO_IP_PATH)])
 
-    with RequestLine("GET", []):
-        pass
-
-    (line,) = captured_logs().request_lines()
+    (line,) = lines.request_lines()
     assert (line["ip"], line["sub"]) == (None, None)
 
 

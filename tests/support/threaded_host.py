@@ -22,6 +22,7 @@ OK_PATH = "/ok"
 REFUSED_PATH = "/refused"
 RAISES_PATH = "/raises"
 NO_STATUS_PATH = "/no-status"
+NO_IP_PATH = "/no-ip"
 ROUTED_PATH = "/routed"
 LOGGING_PATH = "/logging"
 ENDED_EARLY_PATH = "/ended-early"
@@ -129,6 +130,7 @@ def _step_entered_outside_a_trace(handler: BaseHTTPRequestHandler, line: Request
 
 _ROUTES: dict[str, Callable[[BaseHTTPRequestHandler, RequestLine], None]] = {
     OK_PATH: _ok,
+    NO_IP_PATH: _ok,
     REFUSED_PATH: _refused,
     UNAVAILABLE_PATH: _unavailable,
     RAISES_PATH: _raises,
@@ -149,7 +151,9 @@ class _Handler(BaseHTTPRequestHandler):
     """A host's handler: the whole request runs inside its `RequestLine`."""
 
     def _serve(self) -> None:
-        with RequestLine(self.command, self.headers.items(), ip=self.client_address[0]) as line:
+        # At `NO_IP_PATH` the host has no client address to report.
+        ip = None if self.path == NO_IP_PATH else self.client_address[0]
+        with RequestLine(self.command, self.headers.items(), ip=ip) as line:
             _ROUTES[self.path](self, line)
 
     do_GET = _serve

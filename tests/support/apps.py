@@ -30,6 +30,9 @@ HOST_ROUTE = "/host-template"
 SUPERSEDED_ROUTE = "/superseded-template"
 GATED_PATH = "/gated"
 UNAVAILABLE_PATH = "/unavailable"
+SERVER_ERROR_PATH = "/server-error"
+STREAM_RAISES_PATH = "/stream-raising"
+STREAM_CANCELLED_PATH = "/stream-cancelled"
 CANCELLED_PATH = "/cancelled"
 MOUNTED_APP = "/mounted"
 STATIC_MOUNT = "/static"
@@ -205,6 +208,10 @@ def _add_failure_routes(app: FastAPI) -> None:
     async def unavailable() -> Response:
         return Response(status_code=503)
 
+    @app.get(SERVER_ERROR_PATH)
+    async def server_error() -> Response:
+        return Response(status_code=500)
+
     @app.get(CANCELLED_PATH)
     async def cancelled() -> None:
         raise asyncio.CancelledError
@@ -244,6 +251,30 @@ def _add_streaming_routes(app: FastAPI) -> None:
             yield b"last chunk"
 
         return StreamingResponse(chunks())
+
+    @app.get(STREAM_RAISES_PATH)
+    async def stream_raising() -> Response:
+        return _BrokenStream(RuntimeError())
+
+    @app.get(STREAM_CANCELLED_PATH)
+    async def stream_cancelled() -> Response:
+        return _BrokenStream(asyncio.CancelledError())
+
+
+class _BrokenStream(Response):
+    """A response that starts, sends a chunk and then raises.
+
+    A `StreamingResponse` would swallow a cancellation from its chunks in its task group.
+    """
+
+    def __init__(self, failure: BaseException) -> None:
+        super().__init__()
+        self._failure = failure
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"first chunk", "more_body": True})
+        raise self._failure
 
 
 def _raise_chained() -> None:

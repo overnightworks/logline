@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable, MutableMapping
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import uvicorn
 
@@ -17,6 +18,7 @@ from logline import (
 )
 from logline.request import REQUEST_LOGGER_NAME
 from logline.standard import BASE_KEYS, CLOSING_LINE_KEYS
+from logline.testing import LogStream
 from tests.support.apps import (
     BACKGROUND_LOGGER,
     CANCELLED_PATH,
@@ -31,14 +33,17 @@ from tests.support.apps import (
     MOUNTED_APP,
     NAMED_STATIC_MOUNT,
     PLAIN_ROUTE,
+    SERVER_ERROR_PATH,
     STATIC_MOUNT,
+    STREAM_CANCELLED_PATH,
+    STREAM_RAISES_PATH,
     SUB,
     UNAVAILABLE_PATH,
     build_app,
 )
 from tests.support.clock import Clock
 from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
-from tests.support.serving import Call, get, serve_requests
+from tests.support.serving import Call, get, serve, serve_requests
 from tests.support.standard import (
     REQUEST_LINE_FIELDS,
     assert_carried_only_under_person_fields,
@@ -382,32 +387,31 @@ def test_an_app_that_sent_no_response_logs_500(captured_logs: CapturedLogs) -> N
 
 
 @pytest.mark.parametrize(
-    ("sent", "raised", "outcome"),
+    ("path", "status", "outcome", "cut_short"),
     [
-        pytest.param(500, None, Outcome.FAILED, id="a-500-the-app-answered"),
-        pytest.param(200, RuntimeError, Outcome.FAILED, id="raised-after-the-start"),
+        pytest.param(SERVER_ERROR_PATH, 500, Outcome.FAILED, False, id="a-500-the-app-answered"),
+        pytest.param(STREAM_RAISES_PATH, 200, Outcome.FAILED, True, id="raised-after-the-start"),
         pytest.param(
-            200, asyncio.CancelledError, Outcome.CANCELLED, id="cancelled-after-the-start"
+            STREAM_CANCELLED_PATH, 200, Outcome.CANCELLED, True, id="cancelled-after-the-start"
         ),
     ],
 )
 def test_a_line_keeps_the_status_already_sent(
-    captured_logs: CapturedLogs, sent: int, raised: type[BaseException] | None, outcome: Outcome
+    capsys: pytest.CaptureFixture[str], path: str, status: int, outcome: Outcome, cut_short: bool
 ) -> None:
     """REQUEST-6, REQUEST-7."""
     configure("request-service")
+    cut = pytest.raises(httpx.RemoteProtocolError) if cut_short else contextlib.nullcontext()
 
-    async def app(scope: Any, receive: Any, send: Any) -> None:
-        await send({"type": "http.response.start", "status": sent, "headers": []})
-        if raised:
-            raise raised
-        await send({"type": "http.response.body", "body": b""})
+    async def exercise(base_url: str) -> None:
+        async with httpx.AsyncClient(base_url=base_url) as client:
+            with cut:
+                await client.get(path)
 
-    with pytest.raises(raised) if raised else contextlib.nullcontext():
-        _run_http_scope(app, {"type": "http", "method": "GET", "headers": []})
+    serve(uvicorn.Config(build_app(), log_config=None), exercise)
 
-    (line,) = captured_logs().request_lines()
-    assert (line["status"], line["outcome"]) == (sent, outcome.value)
+    (line,) = LogStream(capsys.readouterr().out).request_lines()
+    assert (line["status"], line["outcome"]) == (status, outcome.value)
 
 
 def test_a_request_line_carries_its_own_fields_and_no_other(
@@ -425,19 +429,20 @@ def test_a_request_line_carries_its_own_fields_and_no_other(
 
 
 def test_a_request_line_says_how_long_its_request_took(
-    captured_logs: CapturedLogs, clock: Clock
+    capsys: pytest.CaptureFixture[str], clock: Clock
 ) -> None:
     """REQUEST-2."""
-    configure("request-service")
+    app = build_app()
 
-    async def app(scope: Any, receive: Any, send: Any) -> None:
+    @app.get("/takes-two-seconds")
+    async def takes_two_seconds() -> None:
         clock.advance(2)
-        await send({"type": "http.response.start", "status": 204, "headers": []})
-        await send({"type": "http.response.body", "body": b""})
 
-    _run_http_scope(app, {"type": "http", "method": "GET", "headers": []})
+    _, lines = serve_requests(
+        capsys, [get("/takes-two-seconds")], config=uvicorn.Config(app, log_config=None)
+    )
 
-    (line,) = captured_logs().request_lines()
+    (line,) = lines.request_lines()
     assert line["duration_ms"] == 2000
 
 
