@@ -149,6 +149,7 @@ Decided by the head.
 What the check does not see, so a clean result is not a proof:
 
 - A logger handed in without an annotation, and one bound in another file.
+- A logger bound by an assignment expression, as in `if (log := logging.getLogger()):`.
 - A logger copied from another name, such as `self._log = log`, unless the new name is annotated as a logger.
 - An `Optional[logging.Logger]` annotation; the `logging.Logger | None` form is read.
 - `step.add(...)` on a timer the file does not bind from `StepTimer(...)`, such as one received as a parameter.
