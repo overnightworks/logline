@@ -24,6 +24,7 @@ from tests.support.apps import (
     WEBSOCKET_CANCELLED_PATH,
     WEBSOCKET_CLIENT_CLOSES_PATH,
     WEBSOCKET_CLOSED_PATH,
+    WEBSOCKET_CLOSED_THEN_RAISES_PATH,
     WEBSOCKET_DENIED_PATH,
     WEBSOCKET_DENIED_STATUS,
     WEBSOCKET_LATER_CLOSE_CODE,
@@ -120,6 +121,12 @@ _CLOSED_BEFORE_ACCEPT = Session(
     _try_the_upgrade,
     {"outcome": Outcome.REFUSED, "status": 403, "close_code": None},
 )
+_RAISED_AFTER_REFUSING = Session(
+    WEBSOCKET_CLOSED_THEN_RAISES_PATH,
+    _try_the_upgrade,
+    {"outcome": Outcome.FAILED, "status": 403, "close_code": None},
+    app_failure_logged=True,
+)
 _RAISED_BEFORE_ANSWERING = Session(
     WEBSOCKET_RAISES_BEFORE_ACCEPT_PATH,
     _try_the_upgrade,
@@ -140,6 +147,7 @@ _SESSIONS = [
     pytest.param(_CANCELLED, id="accepted, the app was cancelled"),
     pytest.param(_DENIED, id="refused by a denial response"),
     pytest.param(_CLOSED_BEFORE_ACCEPT, id="refused by a close before accept"),
+    pytest.param(_RAISED_AFTER_REFUSING, id="the app raised after refusing"),
     pytest.param(_NOT_ANSWERED, id="the app returned without answering"),
     pytest.param(_RAISED_BEFORE_ANSWERING, id="the app raised before answering"),
 ]

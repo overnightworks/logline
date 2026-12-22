@@ -43,6 +43,7 @@ WEBSOCKET_DENIED_PATH = "/ws-denied"
 WEBSOCKET_DENIED_STATUS = 401
 WEBSOCKET_CLOSED_PATH = "/ws-closed-before-accept"
 WEBSOCKET_SILENT_PATH = "/ws-silent"
+WEBSOCKET_CLOSED_THEN_RAISES_PATH = "/ws-closed-then-boom"
 WEBSOCKET_SERVER_CLOSES_PATH = "/ws"
 WEBSOCKET_CLIENT_CLOSES_PATH = "/ws-waiting"
 WEBSOCKET_BOTH_CLOSE_PATH = "/ws-both-close"
@@ -401,6 +402,12 @@ def _add_websocket_ending_routes(app: FastAPI) -> None:
 
 
 def _add_websocket_failure_and_context_routes(app: FastAPI) -> None:
+    @app.websocket(WEBSOCKET_CLOSED_THEN_RAISES_PATH)
+    async def failing_after_refusal(websocket: WebSocket) -> None:
+        _log_inside_the_session()
+        await websocket.close()
+        raise RuntimeError(WEBSOCKET_FAILURE_MESSAGE)
+
     @app.websocket(WEBSOCKET_RAISES_PATH)
     async def failing_socket(websocket: WebSocket) -> None:
         _log_inside_the_session()
