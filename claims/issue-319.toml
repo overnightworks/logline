@@ -1,0 +1,8 @@
+claim_id = "b503534a32ee43f0824455e818bd09dd"
+agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
+role = "builder"
+base = "900af602075defeb2371bf9a4f62bfb1984acd7e"
+branch = "claude/issue-319-cap-urllib3-at-error"
+scope = ["README.md", "src/logline/configuration.py", "tests"]
+opened_commit = "781a2fa686f463de83b8389fc28e7e15a7acf822"
+whole_reason = "The cap's test sits beside the other configuration tests and their shared support."
