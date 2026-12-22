@@ -362,6 +362,7 @@ def _add_websocket_ending_routes(app: FastAPI) -> None:
         await websocket.accept()
         await websocket.send_text(WEBSOCKET_GREETING)
         await websocket.close()
+        _log_background_work()
 
     @app.websocket(WEBSOCKET_DENIED_PATH)
     async def denied_socket(websocket: WebSocket) -> None:

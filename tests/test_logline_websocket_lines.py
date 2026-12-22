@@ -9,9 +9,11 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidHandshake
 
 from logline import Outcome, configure
+from logline.request import REQUEST_LOGGER_NAME
 from logline.standard import BASE_KEYS, CLOSING_LINE_KEYS
 from logline.testing import LogLine
 from tests.support.apps import (
+    BACKGROUND_LOGGER,
     HOST_CLIENT_IP,
     HOST_ROUTE,
     LEAKED_TRACE_ID,
@@ -212,6 +214,19 @@ def test_a_websocket_session_line_is_written_at_info_whatever_the_log_level(
 
     (line,) = session_lines(captured_logs())
     assert line["level"] == "info"
+
+
+def test_a_websocket_session_line_is_written_when_the_app_ends_not_when_the_socket_closes(
+    captured_logs: CapturedLogs,
+) -> None:
+    """SOCKET-3."""
+    configure("socket-service")
+
+    _serve_sessions([_OK_BY_SERVER], _SINGLE_IMPLEMENTATION, concurrently=False)
+
+    of_the_session = {BACKGROUND_LOGGER, REQUEST_LOGGER_NAME}
+    written = [line["logger"] for line in captured_logs().all() if line["logger"] in of_the_session]
+    assert written == [BACKGROUND_LOGGER, REQUEST_LOGGER_NAME]
 
 
 @pytest.mark.parametrize("implementation", _IMPLEMENTATION_NAMES)
