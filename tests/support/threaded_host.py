@@ -151,9 +151,13 @@ class _Handler(BaseHTTPRequestHandler):
     """A host's handler: the whole request runs inside its `RequestLine`."""
 
     def _serve(self) -> None:
-        # At `NO_IP_PATH` the host has no client address to report.
-        ip = None if self.path == NO_IP_PATH else self.client_address[0]
-        with RequestLine(self.command, self.headers.items(), ip=ip) as line:
+        # At `NO_IP_PATH` the host has no client address to report, so it passes none.
+        request_line = (
+            RequestLine(self.command, self.headers.items())
+            if self.path == NO_IP_PATH
+            else RequestLine(self.command, self.headers.items(), ip=self.client_address[0])
+        )
+        with request_line as line:
             _ROUTES[self.path](self, line)
 
     do_GET = _serve
