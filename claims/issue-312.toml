@@ -1,0 +1,8 @@
+claim_id = "dd60518198324d33bb2a6a47391e0faa"
+agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
+role = "builder"
+base = "d39ced5172783a0e16ce56239d3bf3f0b7c45fcc"
+branch = "claude/issue-312-host-contract-lines-of-a-request"
+scope = ["AGENTS.md", "README.md", "docs", "src/logline/request.py", "tests"]
+opened_commit = "35ade6ccb6161b1d157b13ee55d7e9d8ddce6f1e"
+whole_reason = "The sections move with the tests that cite their rules, the links into them and the route to the new document."
