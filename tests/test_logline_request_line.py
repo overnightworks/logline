@@ -381,9 +381,9 @@ def test_an_app_that_sent_no_response_logs_500(captured_logs: CapturedLogs) -> N
     ("sent", "raised", "outcome"),
     [
         pytest.param(500, None, Outcome.FAILED, id="a-500-the-app-answered"),
-        pytest.param(200, RuntimeError, Outcome.FAILED, id="raised-after-the-response-started"),
+        pytest.param(200, RuntimeError, Outcome.FAILED, id="raised-after-the-start"),
         pytest.param(
-            200, asyncio.CancelledError, Outcome.CANCELLED, id="cancelled-after-the-response-started"
+            200, asyncio.CancelledError, Outcome.CANCELLED, id="cancelled-after-the-start"
         ),
     ],
 )
