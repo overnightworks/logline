@@ -1,8 +1,0 @@
-claim_id = "795c32b9cbad4250903a71253ada4b19"
-agent = "Claude 9893e540-2c6b-4281-a76f-308f9e6b4881"
-role = "builder"
-base = "49292bdd10d039baf81e4ee8531ebbe94e266fd7"
-branch = "claude/issue-295-logging-standard-document"
-scope = ["AGENTS.md", "README.md", "docs", "scripts", "src/logline", "tests"]
-opened_commit = "661926523bf0baf80d4955c0707af2b8583faec3"
-whole_reason = "Moving the standard touches its generator, the tests that cite its rules and the docstrings that take over its helper text."
