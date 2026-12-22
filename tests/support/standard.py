@@ -1,14 +1,10 @@
-import json
-from importlib.resources import files
-
 from logline.testing import LogLine
+from tests.support.standard_file import RULES
 
-_RULES = json.loads(files("logline").joinpath("standard.json").read_text(encoding="utf-8"))
-
-denied_field_names: tuple[str, ...] = tuple(sorted(_RULES["denied_field_names"]))
-denied_field_suffixes: tuple[str, ...] = tuple(_RULES["denied_field_suffixes"])
+denied_field_names: tuple[str, ...] = tuple(sorted(RULES["denied_field_names"]))
+denied_field_suffixes: tuple[str, ...] = tuple(RULES["denied_field_suffixes"])
 person_field_names: frozenset[str] = frozenset(
-    name for name, field in _RULES["shared_fields"].items() if field.get("class") == "person"
+    name for name, field in RULES["shared_fields"].items() if field.get("class") == "person"
 )
 
 

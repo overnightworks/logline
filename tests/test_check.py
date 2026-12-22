@@ -19,6 +19,11 @@ _EVENT_CASES = [
     case("structlog literal is clean", _STRUCTLOG + f'log.info("{_ARRIVED}", turn_id=3)\n'),
     case("logging module itself", 'import logging\nlogging.warning("turn.arrived")\n'),
     case(
+        "logging module call is judged",
+        'import logging\nlogging.warning("Bad")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
         "logging.log has the event second",
         STDLIB + 'logger.log(20, "turn.arrived")\n',
     ),
@@ -39,8 +44,10 @@ _EVENT_CASES = [
     case("call without an event", STDLIB + "logger.info()\n"),
     case("message as event", STDLIB + 'logger.info("Turn ended")\n', Rule.EVENT_NAME_SHAPE),
     case("service prefix", STDLIB + 'logger.error("a.b.c")\n', Rule.EVENT_NAME_SHAPE),
-    case("exception call", STDLIB + 'logger.exception("turn.failed")\n'),
-    case("critical call", STDLIB + 'logger.critical("process.crashed")\n'),
+    *(
+        case(f"{method} is judged", STDLIB + f'logger.{method}("Bad")\n', Rule.EVENT_NAME_SHAPE)
+        for method in ("debug", "info", "warning", "error", "exception", "critical")
+    ),
     case("not a logging method", STDLIB + "logger.setLevel(10)\n"),
     case("not a logger", 'import json\njson.info("anything")\n'),
     case("unknown receiver", 'handed_in.info("Not an event")\n'),
@@ -97,6 +104,11 @@ _BINDING_CASES = [
     case(
         "structlog annotated parameter",
         'import structlog\n\ndef run(log: structlog.stdlib.BoundLogger):\n    log.info("Bad")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
+        "structlog.BoundLogger annotation",
+        'import structlog\n\ndef run(log: structlog.BoundLogger):\n    log.info("Bad")\n',
         Rule.EVENT_NAME_SHAPE,
     ),
     case(
@@ -229,6 +241,13 @@ _HOP_CASES = [
         Rule.EVENT_NOT_LITERAL,
     ),
     case(
+        "literal two hops away",
+        STDLIB
+        + "def note(event):\n    logger.info(event)\n\n"
+        + 'def relay(name):\n    note(name)\n\nrelay("turn.arrived")\n',
+        Rule.EVENT_NOT_LITERAL,
+    ),
+    case(
         "async function",
         STDLIB + 'async def note(event):\n    logger.info(event)\n\nnote("turn.arrived")\n',
     ),
@@ -346,6 +365,12 @@ _HAND_WRITTEN_ENDED_CASES = [
         _ENDED,
     ),
     case(
+        "one ended caller among others",
+        STDLIB
+        + 'def note(event):\n    logger.info(event)\n\nnote("turn.failed")\nnote("turn.ended")\n',
+        _ENDED,
+    ),
+    case(
         "ended parameter passed by keyword",
         STDLIB + 'def note(*, event):\n    logger.info(event)\n\nnote(event="turn.ended")\n',
         _ENDED,
@@ -459,6 +484,21 @@ _UVICORN_CASES = [
         Rule.UVICORN_LOG_LEVEL,
     ),
     case(
+        "log_level given to Config",
+        'import uvicorn\nuvicorn.Config(app, log_config=None, log_level="info")\n',
+        Rule.UVICORN_LOG_LEVEL,
+    ),
+    case(
+        "log_level given to main.run",
+        'import uvicorn.main\nuvicorn.main.run(app, log_config=None, log_level="info")\n',
+        Rule.UVICORN_LOG_LEVEL,
+    ),
+    case(
+        "Config options hidden behind a splat",
+        "import uvicorn\nuvicorn.Config(app, **options)\n",
+        Rule.UVICORN_OPTIONS_HIDDEN,
+    ),
+    case(
         "options hidden behind a splat",
         "import uvicorn\nuvicorn.run(app, **options)\n",
         Rule.UVICORN_OPTIONS_HIDDEN,
@@ -494,7 +534,9 @@ _UVICORN_CASES = [
     ],
 )
 def test_a_source_breaks_exactly_the_rows_its_rule_names(source: str, expected: list[Rule]) -> None:
-    """JUDGE-1."""
+    """JUDGE-1, JUDGE-2, JUDGE-3, JUDGE-4, JUDGE-5, JUDGE-6, JUDGE-7, JUDGE-8, JUDGE-9, JUDGE-10,
+    JUDGE-11, JUDGE-12, JUDGE-13, JUDGE-14, JUDGE-15, JUDGE-16, JUDGE-17, JUDGE-18, JUDGE-19.
+    """
     assert rules(source) == expected
 
 

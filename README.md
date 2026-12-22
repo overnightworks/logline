@@ -412,13 +412,14 @@ logline shows what the app logs; the app keeps its logs meaningful and safe:
 - No `logging.config.dictConfig` after `configure`: it replaces the handlers `configure` installed.
 - uvicorn runs with `log_config=None` (see below).
 - `configure` is the first call of the process; a crash before it stays Python's text on stderr.
-- A host's own `loop.set_exception_handler` wins over logline's coding, and `logline.check` cannot see it in the
-  source. A host handler that falls back to `loop.default_exception_handler` gets the coded line.
+- A host's own `loop.set_exception_handler` wins over logline's coding. A host handler that falls back to
+  `loop.default_exception_handler` gets the coded line.
 - Close what holds a resource before the process ends: an exception raised in a cleanup while the interpreter
   shuts down stays Python's text on stderr ([Crashes and warnings](#crashes-and-warnings)).
 - A `multiprocessing` child catches and logs its own failure.
 
-`logline.check` judges them in a host's source (see [Checking a host's source](#checking-a-hosts-source)).
+`logline.check` judges some of them in a host's source
+([What a machine checks](docs/logging-standard.md#what-a-machine-checks)).
 
 ## Starting uvicorn
 
@@ -517,7 +518,8 @@ raises the floor, so a stricter `LOG_LEVEL` silences the capped logger too:
 ## Fleet standard: logging through logline
 
 logline owns the fleet standard for where every covered server, app and library logs, how, and what a line
-says: [docs/logging-standard.md](docs/logging-standard.md).
+says: [docs/logging-standard.md](docs/logging-standard.md). What `logline.check` judges in a host's source, and
+what it does not see, is its [What a machine checks](docs/logging-standard.md#what-a-machine-checks).
 
 ## Crashes and warnings
 
@@ -590,60 +592,6 @@ def test_the_app_logs_its_request():
     assert request["route"] == "/notes/{note_id}"
 ```
 
-## Checking a host's source
-
-`logline.check.check(source, path)` returns the rows one Python source breaks, as a tuple of
-`Finding(path, line, column, rule)`, in source order; `line` and `column` count from 1, the column in characters. It is a pure function
-over text: it never imports or runs the checked code, and a source that does not parse raises `SyntaxError`.
-`path` only labels the rows. Quality's gate runs it over every host whose root `pyproject.toml` declares logline, with the rules of the logline
-tag the gate pins, not the tag the host pins; it is report-only until quality#914 makes it red.
-Importing it runs `logline/__init__.py`, so `structlog` and
-`opentelemetry-api` must be installed: the check needs only the standard library, but a lazy `__init__` would make every public name a deferred import, so it stays eager. `Finding`, `Rule` and `check` are public, and renaming a `Rule` code is
-a breaking change.
-
-| `Rule` | Broken when |
-| --- | --- |
-| `event_not_literal` | the event of a logging call or of `StepTimer(...)` stands for no string literal: an f-string, a formatted text, or a name the check cannot resolve to one (see below) |
-| `event_name_shape` | the event is a literal that does not match the event-name pattern |
-| `message_args` | a standard-library logging call passes positional arguments after the event |
-| `denied_field` | a field on the deny list is a keyword of a structlog call, of `.bind(...)`, of `bind_contextvars(...)`, of `StepTimer(...)` or `step.add(...)`, or a literal key of an `extra=` dict |
-| `own_setup` | the source calls one of `own_setup_calls` in `standard.json` (`logging.basicConfig`, `structlog.configure`, ...) or assigns one of `own_setup_assignments` in `standard.json` (`sys.excepthook`, ...) |
-| `uvicorn_log_config` | `uvicorn.run`, `uvicorn.main.run` or `uvicorn.Config` is called without `log_config=None` |
-| `uvicorn_log_level` | `uvicorn.run`, `uvicorn.main.run` or `uvicorn.Config` is called with a `log_level` |
-| `uvicorn_options_hidden` | one of them is called with a `**` argument, a `*` argument or a positional argument after the app, which hide its options |
-| `hand_written_ended` | a logging call's literal event (or the literal its same-module constant or member stands for), or its one-hop event parameter when some call passes such a literal, matches `event_name_pattern` of `standard.json` and ends in `closing_event_suffix` of `standard.json` (`.ended`), which only `StepTimer` writes with its span; a `StepTimer` event is no logging call and is not reported |
-
-A logging call is `debug`, `info`, `warning`, `error`, `exception`, `critical` or `log` (the event is its
-second argument) on a logger the same file binds from `logging.getLogger`, `structlog.get_logger`,
-`structlog.stdlib.get_logger` or `.bind(...)`, on the `logging` module, or on a parameter or attribute
-annotated `logging.Logger` or structlog's `BoundLogger`; imports are resolved, aliases included. A call gets
-at most one event row.
-
-An event is a string literal, or a name bound once at module level of the same file by an annotated assignment
-of a string literal whose annotation is `Final` or `Final[str]` (from `typing` or `typing_extensions`), or
-`Class.MEMBER` of a module-level `StrEnum` class of the same file whose body assigns `MEMBER` a string
-literal. The check judges that literal, its shape and `.ended` suffix, as it judges one at the call.
-
-A name an enclosing function binds itself, a name bound twice or without `Final`, a member assigned `auto()`,
-and a constant or member imported from another file stay `event_not_literal`. An event may be a parameter of a
-function in the same file when every call of that function in the file passes a matching literal, or such a
-constant or member; the check follows one hop and never crosses a file. Setup on a named library logger, such
-as `logging.getLogger("httpx").addFilter(...)` or `setLevel`, is not own setup.
-
-What the check does not see, so a clean result is not a proof:
-
-- A logger handed in without an annotation, and one bound in another file.
-- An event constant or member imported from another file, which reads as `event_not_literal`.
-- An `extra=` given as a variable, and any `**fields`; the record still drops a denied field at runtime.
-- A logging function imported by name, such as `from logging import warning`.
-- An event passed as a keyword (`event=`, `msg=`); only the positional event is read.
-- An annotated or augmented assignment to `sys.excepthook`; only a plain assignment is own setup.
-- A host's own `loop.set_exception_handler`, which wins over logline's coding of asyncio's failures.
-- A parameter reassigned before it is logged; the check judges the literal each caller passes.
-- A `@staticmethod` whose event parameter is called through `self`, which reads as `event_not_literal`, a false
-  positive.
-- The uvicorn command line's `--log-level` in a Dockerfile or Compose file.
-
 ## Versioning
 
 The version follows [semantic versioning](https://semver.org/). From 1.0 the public names are stable within a major:
@@ -652,7 +600,8 @@ semver exception: a change to the record, to an event name, to the headers `conf
 to the trace it gives a thread pool's work or to `configure`'s policy touches hosts only, so it is a
 minor release with a **Breaking** note in the [release pages](https://github.com/overnightworks/logline/releases),
 because hosts pin a tag and take it deliberately. The public modules are `logline`, `logline.check`, `logline.testing` and `logline.trace`; a public name is one that a
-public module's `__all__` lists, and everything else may change in any release.
+public module's `__all__` lists, and everything else may change in any release. Renaming a `Rule` code of
+`logline.check` is a breaking change.
 
 `src/logline/standard.json`, with its path, keys and entries, is public too, since readers outside the package read it at
 a pinned tag. Adding a key, an entry, an attribute or a class is a minor release. Removing, renaming or moving one, or
