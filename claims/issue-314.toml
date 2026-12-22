@@ -1,0 +1,8 @@
+claim_id = "2a2d9855a1e345c89596e420b2548358"
+agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
+role = "builder"
+base = "a003f17c61e32a872be09e60c1a114a4aa6e00dc"
+branch = "claude/issue-314-the-host-contract-holds-the-trace"
+scope = ["AGENTS.md", "README.md", "docs", "src/logline/outgoing_trace.py", "src/logline/step.py", "src/logline/trace.py", "tests"]
+opened_commit = "247f794f826cc60bdf8a04669ab8027191173b23"
+whole_reason = "The sections move with the tests that cite their rules and the links into them."
