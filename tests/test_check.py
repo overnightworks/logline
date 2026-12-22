@@ -494,6 +494,7 @@ _UVICORN_CASES = [
     ],
 )
 def test_a_source_breaks_exactly_the_rows_its_rule_names(source: str, expected: list[Rule]) -> None:
+    """JUDGE-1."""
     assert rules(source) == expected
 
 

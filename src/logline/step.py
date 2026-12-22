@@ -80,9 +80,10 @@ class StepTimer:
     """Time one step and write its single `.ended` line when the block ends, whatever happened.
 
     Works as `with` and as `async with`; the line is written once, in the thread or task the block
-    runs in. The timer starts when it is constructed, not when the block is entered, or at
-    `started_at` when the caller names it. A step that no block surrounds is ended by `end`,
-    `end_cancelled` or `end_failed`.
+    runs in, so a `with` block on a worker thread (`asyncio.to_thread`, a sync endpoint,
+    `run_in_executor`) carries the request's `trace_id` too. The timer starts when it is
+    constructed, not when the block is entered, or at `started_at` when the caller names it. A step
+    that no block surrounds is ended by `end`, `end_cancelled` or `end_failed`.
 
     - Entering the block opens the step's span under the current one, and it stays current until
       the block ends: a nested step, `outgoing_headers()` and `current_traceparent()` name it. The
@@ -95,6 +96,12 @@ class StepTimer:
       or `end_failed`, opens no span when it is entered as a block: what runs inside names the span
       it ran under. When the block ends the previous span is current again, unless the block ends
       in another context than it began in, which is left as it is.
+    - A step inside an async generator keeps its span current between two `yield`s, so a call the
+      generator makes names the step. The consumer pays for it: its steps between two `yield`s
+      name the generator's step as their parent, and after a `break` the dropped step stays the
+      parent of the consumer's later steps until the unit ends, its line written at garbage
+      collection. Wrap such a generator in `contextlib.aclosing`, so the line is written where the
+      generator is used.
     - `event` is the literal `<noun>.ended` name and `fields` are the step's id fields. The timer
       owns `duration_ms`, `outcome`, `reason`, `first_output_ms`, `error_type`, `span_id` and
       `parent_span_id`: a field of one of these names is dropped, and the line carries them only as
@@ -115,9 +122,10 @@ class StepTimer:
       `error_type` and `reason`; the exception propagates too.
     - `end` writes the line now, as a block that ends normally would; `end_cancelled` writes it
       now, as a block that a cancellation leaves would: `cancelled`, without `error_type` and
-      `reason`; `end_failed` writes it now, as a block that the `Exception` it is given leaves
-      would. The line is written once: after any of them or the block's exit, a later one writes
-      nothing.
+      `reason`, such as from the done callback of a task cancelled before a block surrounds it;
+      `end_failed` writes it now, as a block that the `Exception` it is given leaves would, such as
+      for a stream's run summary, and neither raises nor keeps the error. The line is written
+      once: after any of them or the block's exit, a later one writes nothing.
     - The line is at INFO. `degraded` makes it WARNING. A failed step is at ERROR, or WARNING when
       `handled` says its unit goes on; one that is degraded and failed unhandled stays at ERROR.
     """

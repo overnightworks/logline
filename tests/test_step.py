@@ -107,7 +107,7 @@ _count_output = methodcaller("add", output_tokens=_COUNT)
 def test_a_step_line_is_written_through_the_logger_the_caller_names_without_configure(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Reads the logger directly through caplog, not through uvicorn and stdout.
+    """EVENT-4: Reads the logger directly through caplog, not through uvicorn and stdout.
 
     A host that never calls `configure` is the case under test, and `configure` would replace
     the host's own logging setup.
@@ -383,6 +383,7 @@ def test_a_step_writes_exactly_one_line_with_its_outcome_and_level(
     outcome: Outcome,
     extra: dict[str, str | int],
 ) -> None:
+    """EVENT-5, EVENT-6 and EVENT-7."""
     failure = ValueError(_FAILURE_MESSAGE)
 
     with _expected_to_raise(ending):
@@ -449,6 +450,7 @@ def test_a_step_ended_once_writes_no_second_line_for_a_later_ending(
     ],
 )
 def test_a_steps_exception_leaves_the_block_as_the_same_object(calls: list[_Call]) -> None:
+    """EVENT-5."""
     failure = ValueError(_FAILURE_MESSAGE)
     timer = _timer()
 
@@ -471,7 +473,7 @@ def test_a_steps_exception_leaves_the_block_as_the_same_object(calls: list[_Call
 def test_a_failed_steps_line_carries_neither_the_message_nor_a_traceback(
     step_records: pytest.LogCaptureFixture, calls: list[_Call], ending: _Ending
 ) -> None:
-
+    """EVENT-6."""
     with _expected_to_raise(ending):
         _run(_timer(), calls, ending, ValueError(_FAILURE_MESSAGE))
 
@@ -533,6 +535,7 @@ def test_a_step_counts_from_its_construction_not_from_the_block(
 def test_the_first_output_mark_keeps_only_the_first_call(
     step_records: pytest.LogCaptureFixture, clock: _Clock
 ) -> None:
+    """EVENT-8."""
     with _timer() as step:
         clock.advance(_SECONDS_BEFORE_FIRST_OUTPUT)
         step.first_output()
@@ -579,6 +582,7 @@ def _run_of_a_repeating_background_job(failed_runs: FailedRuns, *, fails: bool) 
 def test_a_failing_repeating_run_writes_its_first_failure_as_a_warning_with_its_reason(
     step_records: pytest.LogCaptureFixture,
 ) -> None:
+    """EVENT-9."""
     failed_runs = FailedRuns()
 
     _run_of_a_repeating_background_job(failed_runs, fails=True)
@@ -594,6 +598,7 @@ def test_a_failing_repeating_run_writes_its_first_failure_as_a_warning_with_its_
 def test_the_runs_after_the_first_failure_of_a_streak_write_no_line(
     step_records: pytest.LogCaptureFixture,
 ) -> None:
+    """EVENT-9."""
     failed_runs = FailedRuns()
     _run_of_a_repeating_background_job(failed_runs, fails=True)
     step_records.clear()
@@ -607,6 +612,7 @@ def test_the_runs_after_the_first_failure_of_a_streak_write_no_line(
 def test_the_recovery_writes_an_info_line_counting_the_failed_runs_of_the_streak(
     step_records: pytest.LogCaptureFixture,
 ) -> None:
+    """EVENT-9."""
     failed_runs = FailedRuns()
     for _ in range(3):
         _run_of_a_repeating_background_job(failed_runs, fails=True)

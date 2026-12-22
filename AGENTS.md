@@ -3,7 +3,7 @@
 ## Commands
 
 - `scripts/run_static_checks.sh`: every static check of CI's `checks` job, from any directory; it stops at the first failure.
-- `scripts/generate_readme_tables.py`: rewrites the README's tables The record and Shared fields from `src/logline/standard.json`; run it after a change to that file (`--check` is a static check and writes nothing).
+- `scripts/generate_standard_tables.py`: rewrites the logging standard's tables The record and Shared fields from `src/logline/standard.json`; run it after a change to that file (`--check` is a static check and writes nothing).
 - `uvx --from "git+https://github.com/overnightworks/quality@<sha>" quality check`, with the sha `.github/workflows/ci.yml` pins: the quality gate's local check.
 - `uv run pytest <test module>`: a targeted run of the tests that prove a change; CI runs the suite.
 - `scripts/regenerate_build_constraints.sh`: regenerates `.github/requirements-build.txt` after a change to the setuptools floor in `[build-system]` of `pyproject.toml`.
@@ -22,10 +22,11 @@
 ## Owners
 
 - An agent dispatches `release.yml` as the Commands line says.
-- logline's README standard owns the record shape, field names and turn rule. The platform owns collection, retention, the format cell (reading logline's README, never restating it), Traefik and LiteLLM lines and the dashboard.
+- logline's logging standard (`docs/logging-standard.md`) owns the record shape, field names and turn rule. The platform owns collection, retention, the format cell (reading logline's logging standard, never restating it), Traefik and LiteLLM lines and the dashboard.
 
 ## Documents
 
 - `README.md`: read when you change what a host calls, configures or sees.
+- `docs/logging-standard.md`: read when you change what a log line carries or what a covered repository must log.
 - `docs/ARCHITECTURE.md`: read when you change which module owns what, or a boundary.
 - `docs/VISION.md`: read when you judge whether a capability belongs in logline.

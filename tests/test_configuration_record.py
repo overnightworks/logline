@@ -25,6 +25,7 @@ _CAUSE_MESSAGE = "inner cause message"
 def test_every_line_of_a_served_request_is_json_in_the_record_shape(
     captured_logs: CapturedLogs,
 ) -> None:
+    """RECORD-1."""
     configure("shape-service")
 
     async def exercise(base_url: str) -> None:
@@ -58,6 +59,7 @@ def test_version_comes_from_service_version_or_is_null(
     environment: dict[str, str],
     expected_version: str | None,
 ) -> None:
+    """RECORD-1."""
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
     configure("versioned")
@@ -69,6 +71,7 @@ def test_version_comes_from_service_version_or_is_null(
 
 
 def test_a_line_outside_a_request_has_a_null_trace_id(captured_logs: CapturedLogs) -> None:
+    """RECORD-1."""
     configure("outside")
 
     structlog.get_logger("tests").info("not in a request")
@@ -78,6 +81,7 @@ def test_a_line_outside_a_request_has_a_null_trace_id(captured_logs: CapturedLog
 
 
 def test_a_line_adds_only_its_key_value_fields(captured_logs: CapturedLogs) -> None:
+    """RECORD-1."""
     configure("fields")
 
     structlog.get_logger("tests").info("order placed", order_id="o-17", items=3)
@@ -90,6 +94,7 @@ def test_a_line_adds_only_its_key_value_fields(captured_logs: CapturedLogs) -> N
 
 
 def test_a_caller_cannot_overwrite_a_base_field(captured_logs: CapturedLogs) -> None:
+    """RECORD-2."""
     configure("honest")
 
     structlog.get_logger("tests").info("spoof", service="someone-else", level="critical")
@@ -102,6 +107,7 @@ def test_a_caller_cannot_overwrite_a_base_field(captured_logs: CapturedLogs) -> 
 def test_a_library_records_extra_fields_reach_the_line_without_forging_it(
     captured_logs: CapturedLogs,
 ) -> None:
+    """RECORD-2, RECORD-3, RECORD-4."""
     configure("honest")
 
     async def exercise(base_url: str) -> None:
@@ -123,6 +129,7 @@ def test_a_library_records_extra_fields_reach_the_line_without_forging_it(
 def test_a_structlog_line_keeps_only_scalar_fields_and_never_a_forged_traceback(
     captured_logs: CapturedLogs,
 ) -> None:
+    """RECORD-3, RECORD-4."""
     configure("honest")
 
     async def exercise(base_url: str) -> None:
@@ -170,6 +177,7 @@ def test_a_structlog_line_without_an_event_keeps_its_fields_and_gains_no_event(
 def test_a_non_finite_float_is_null_on_both_write_paths(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """RECORD-5."""
     configure("honest")
 
     async def exercise(base_url: str) -> None:
@@ -188,6 +196,7 @@ def test_a_non_finite_float_is_null_on_both_write_paths(
 
 
 def test_a_uvicorn_line_carries_no_color_message(captured_logs: CapturedLogs) -> None:
+    """RECORD-4."""
     configure("honest")
 
     serve(uvicorn.Config(build_app(), log_config=None))
@@ -225,6 +234,7 @@ def test_a_second_configure_does_not_duplicate_lines(captured_logs: CapturedLogs
 def test_an_exception_renders_as_text_with_its_message_and_without_its_locals(
     capsys: pytest.CaptureFixture[str], emit: Callable[[], None]
 ) -> None:
+    """RECORD-6."""
     configure("exceptions")
 
     def raise_holding_a_secret() -> None:
@@ -342,6 +352,7 @@ def test_a_chained_exception_renders_every_type_and_message_in_order(
     raiser: Callable[[], None],
     rendered_in_order: list[str],
 ) -> None:
+    """RECORD-6."""
     configure("exceptions")
 
     try:
@@ -364,6 +375,7 @@ def _denied_field_names() -> list[str]:
 def test_a_field_on_the_deny_list_never_reaches_a_line(
     captured_logs: CapturedLogs, field_name: str
 ) -> None:
+    """RECORD-8."""
     configure("denying")
 
     async def exercise(base_url: str) -> None:
@@ -381,6 +393,7 @@ def test_a_field_on_the_deny_list_never_reaches_a_line(
 def test_a_library_records_denied_extra_field_never_reaches_a_line(
     captured_logs: CapturedLogs, field_name: str
 ) -> None:
+    """RECORD-8."""
     configure("denying")
 
     logging.getLogger("some_library").warning("library line", extra={field_name: "value"})

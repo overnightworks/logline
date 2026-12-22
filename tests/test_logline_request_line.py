@@ -148,6 +148,7 @@ def test_a_request_whose_endpoint_raised_logs_500_and_a_traceback_without_its_lo
 def test_the_request_line_names_how_the_request_ended(
     capsys: pytest.CaptureFixture[str], path: str, status: int, outcome: Outcome
 ) -> None:
+    """EVENT-2."""
     _, lines = serve_requests(capsys, [get(path, **{"x-secret": "value"})])
 
     (line,) = lines.request_lines()
@@ -214,6 +215,7 @@ def test_a_streamed_response_gets_one_line_when_its_last_chunk_is_sent(
 
 
 def test_each_request_gets_exactly_one_line(capsys: pytest.CaptureFixture[str]) -> None:
+    """EVENT-2."""
     _, lines = serve_requests(
         capsys, [get("/items/1"), get("/items/2"), get("/missing"), get("/async-sub")]
     )
@@ -291,6 +293,7 @@ def test_the_sub_and_the_client_address_stand_only_under_person_fields_of_the_li
 def test_no_credential_header_query_or_body_reaches_any_line(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """RECORD-7."""
     call = Call(
         "/body?api_key=secret-query",
         method="POST",

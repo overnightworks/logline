@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Write the README tables that restate `src/logline/standard.json`: The record and Shared fields.
+"""Write the logging standard's tables that restate `src/logline/standard.json`: keys and fields.
 
 The file owns the record's keys and the shared fields; this generator renders each as a table
-between its markers in the README and leaves every other line alone. `--check` writes nothing and
-fails when the README would change, so CI catches drift.
+between its markers in the document and leaves every other line alone. `--check` writes nothing and
+fails when the document would change, so CI catches drift.
 """
 
 import argparse
@@ -15,8 +15,8 @@ from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 STANDARD = Path("src/logline/standard.json")
-README = Path("README.md")
-COMMAND = "scripts/generate_readme_tables.py"
+DOCUMENT = Path("docs/logging-standard.md")
+COMMAND = "scripts/generate_standard_tables.py"
 CHECK_FLAG = "--check"
 CELL_BREAKERS = re.compile(r"[|\r\n]")
 
@@ -24,7 +24,7 @@ Entries = Mapping[str, Mapping[str, str]]
 
 
 class GenerationError(Exception):
-    """The standard or the README cannot yield the tables."""
+    """The standard or the document cannot yield the tables."""
 
 
 def _start_marker(region: str) -> str:
@@ -74,7 +74,7 @@ def _replace_region(text: str, region: str, table: str) -> str:
     _, found_end, after = rest.partition(end)
     if not (found_start and found_end):
         raise GenerationError(
-            f"{README}: the region `{region}` lacks its {start!r} or {end!r} marker"
+            f"{DOCUMENT}: the region `{region}` lacks its {start!r} or {end!r} marker"
         )
     return f"{before}{start}\n\n{table}\n\n{end}{after}"
 
@@ -82,11 +82,11 @@ def _replace_region(text: str, region: str, table: str) -> str:
 def main(arguments: Sequence[str], root: Path = REPOSITORY) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        CHECK_FLAG, action="store_true", help="fail instead of writing when the README is stale"
+        CHECK_FLAG, action="store_true", help="fail instead of writing when the document is stale"
     )
     check = parser.parse_args(arguments).check
-    readme = root / README
-    current = readme.read_text(encoding="utf-8")
+    document = root / DOCUMENT
+    current = document.read_text(encoding="utf-8")
     try:
         rules = json.loads((root / STANDARD).read_text(encoding="utf-8"))
         generated = current
@@ -99,9 +99,9 @@ def main(arguments: Sequence[str], root: Path = REPOSITORY) -> int:
     if generated == current:
         return 0
     if check:
-        sys.stderr.write(f"{README} differs from {STANDARD}; run {COMMAND} to regenerate it\n")
+        sys.stderr.write(f"{DOCUMENT} differs from {STANDARD}; run {COMMAND} to regenerate it\n")
         return 1
-    readme.write_text(generated, encoding="utf-8")
+    document.write_text(generated, encoding="utf-8")
     return 0
 
 

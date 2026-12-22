@@ -163,6 +163,7 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     implementation: str,
     absent_events: set[str],
 ) -> None:
+    """EVENT-2."""
     configure("socket-service")
 
     _serve_sessions([session], implementation, concurrently=False)
