@@ -24,8 +24,8 @@ writes it through `RequestLine`. A rule that names only the middleware is its al
   `duration_ms`, `sub`, `ip`, `span_id` and `parent_span_id`, so no `error_type`.
 - REQUEST-5: `method` is `CONNECT`, `DELETE`, `GET`, `HEAD`, `OPTIONS`, `PATCH`, `POST`, `PUT` or `TRACE`, and
   `_OTHER` for any other token.
-- REQUEST-6: `outcome` is `cancelled` when a `BaseException` that is no `Exception` was raised, else `failed`
-  after an `Exception` or from status 500, else `ok`, a 4xx included.
+- REQUEST-6: `outcome` is `cancelled` when a `BaseException` that is no `Exception` leaves the app, or for
+  `RequestLine` the block, else `failed` when an `Exception` does or from status 500, else `ok`, 4xx included.
 - REQUEST-7: `status` is the status the middleware saw sent, or a `RequestLine` host set, before the line is
   written, else 500.
 - REQUEST-8: The middleware writes the line with the last body chunk, else when the app ends: later work is not
@@ -51,9 +51,9 @@ The operator ruled SOCKET-1 and SOCKET-2; no other sentence of this section is r
 - SOCKET-3: The line is written when the app ends, at INFO whatever `LOG_LEVEL` says.
 - SOCKET-4: Beside the record's base keys it carries exactly `outcome`, `route`, `duration_ms`, `sub`, `ip`,
   `close_code`, `span_id` and `parent_span_id`, and `status` only when the upgrade was not accepted.
-- SOCKET-5: `outcome` is `failed` after an `Exception` and `cancelled` after another `BaseException`; else
-  `ok` for an accepted session, `refused` for a denial response or close before accept, `failed` without an
-  answer.
+- SOCKET-5: `outcome` is `failed` when an `Exception` leaves the app, `cancelled` when another `BaseException`
+  does; else `ok` for an accepted session, `refused` for a denial response or close before accept, `failed`
+  without an answer.
 - SOCKET-6: `status` is the HTTP status the client got: the denial response's, 403 for a close before accept,
   500 when the app raised or returned before answering.
 - SOCKET-7: `close_code` is the code of either side's close message, `null` when none was seen, as for an
