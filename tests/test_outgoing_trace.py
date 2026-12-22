@@ -31,7 +31,11 @@ from websockets.exceptions import ConnectionClosedError
 from logline import RequestLineMiddleware, configure, outgoing_headers, unit_trace
 from logline.trace import current_trace_id, request_trace
 from tests.support.apps import WEBSOCKET_TRACE_PATH, build_app
-from tests.support.incoming_trace import INCOMING_TRACE_ID, INCOMING_TRACEPARENT
+from tests.support.incoming_trace import (
+    INCOMING_TRACE_ID,
+    INCOMING_TRACEPARENT,
+    TRACEPARENT_PATTERN,
+)
 from tests.support.loggers import CapturedLogs, session_lines
 from tests.support.outgoing_clients import (
     A_CALLERS_TRACE_ID,
@@ -51,7 +55,7 @@ from tests.support.outgoing_clients import (
 )
 from tests.support.propagators import PropagatorFailure, RaisingPropagator
 from tests.support.serving import serve
-from tests.support.step_routes import STEP_LOGGER
+from tests.support.step_routes import STEP_EVENT, STEP_LOGGER
 
 pytestmark = pytest.mark.integration
 
@@ -73,7 +77,7 @@ def configured_host(isolated_logging: None) -> None:
 def test_a_call_inside_a_trace_carries_the_headers_outgoing_headers_gives(
     echo: EchoServer, call: Call, scope: TraceScope
 ) -> None:
-    """CARRY-10, CARRY-11, CARRY-12, CARRY-16, CARRY-18, SPAN-5."""
+    """CARRY-10, CARRY-11, CARRY-12, CARRY-16, CARRY-18."""
     with scope():
         expected = outgoing_headers()
         call(echo.url, {})
@@ -82,6 +86,23 @@ def test_a_call_inside_a_trace_carries_the_headers_outgoing_headers_gives(
         name: [value] for name, value in expected.items()
     }
     assert TRACEPARENT in expected
+
+
+@_ALL_CLIENTS
+def test_a_call_inside_a_step_carries_the_span_the_steps_line_names(
+    captured_logs: CapturedLogs, echo: EchoServer, call: Call
+) -> None:
+    """SPAN-5."""
+    configure("outgoing-service")
+
+    with inside_a_step():
+        call(echo.url, {})
+
+    (step_line,) = (line for line in captured_logs().all() if line["event"] == STEP_EVENT)
+    (traceparent,) = echo.last[TRACEPARENT]
+    sent = TRACEPARENT_PATTERN.match(traceparent)
+    assert sent
+    assert sent["span_id"] == step_line["span_id"]
 
 
 @_ALL_CLIENTS
