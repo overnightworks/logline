@@ -160,11 +160,9 @@ What the check does not see, so a clean result is not a proof:
 - An annotated or augmented assignment to `sys.excepthook`; only a plain assignment is own setup.
 - A host's own `loop.set_exception_handler`, which wins over logline's coding of asyncio's failures.
 - A parameter reassigned before it is logged; the check judges the literal each caller passes.
-- A `@staticmethod` whose event parameter is called through `self`, which reads as `event_not_literal`, a false
-  positive.
-- An instance method or `@staticmethod` called through its class with the event by position, such as
-  `Worker.note(worker, "turn.ended")`: the check reads the wrong argument, so the parameter reads as
-  `event_not_literal` and its `.ended` literal goes unreported.
+- A `@staticmethod` called on an instance (`self.note(...)`, `worker.note(...)`) or through its class, and an
+  instance method called through its class with the event by position, have their arguments read one place
+  off: a literal event can read as `event_not_literal`, and a `.ended` literal goes unreported.
 - The uvicorn command line's `--log-level` in a Dockerfile or Compose file.
 
 ## Shared fields
