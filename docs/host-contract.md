@@ -318,8 +318,8 @@ Known gaps beside those above:
 
 - `threading.Timer` takes no `context=`: give it `contextvars.copy_context().run` as its function and the work
   as that function's argument.
-- The trace such a thread keeps also reaches a done callback (`Future.add_done_callback`), which runs on the
-  worker after its item ends, and work submitted from it.
+- Under `-X thread_inherit_context=1` a done callback (`Future.add_done_callback`), which runs on the worker after
+  its item ends, carries the trace the worker was started in, and so does work submitted from it.
 - `multiprocessing.pool.ThreadPool` and `multiprocessing.dummy.Pool` run their own threads without
   `concurrent.futures`: run each task under `contextvars.copy_context().run`, or use a `ThreadPoolExecutor`.
 - boto3's managed transfers on the CRT transfer client (`awscrt` installed, with `preferred_transfer_client`
