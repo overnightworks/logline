@@ -141,9 +141,7 @@ _FAILED_BY_EXCEPTION = {"error_type": "ValueError"}
     ("calls", "ending", "level", "outcome", "extra"),
     [
         pytest.param([], _Ending.BLOCK, _INFO, "ok", {}, id="succeeds"),
-        pytest.param(
-            [], _Ending.RAISING_BLOCK, _ERROR, "failed", _FAILED_BY_EXCEPTION, id="fails"
-        ),
+        pytest.param([], _Ending.RAISING_BLOCK, _ERROR, "failed", _FAILED_BY_EXCEPTION, id="fails"),
         pytest.param(
             [_handled],
             _Ending.RAISING_BLOCK,
