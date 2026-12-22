@@ -13,7 +13,7 @@ Ruled by the operator.
 The operator ruled REQUEST-1 to REQUEST-3; no other sentence of this section is ruled.
 
 `RequestLineMiddleware` writes one line per HTTP request, and a [host without ASGI](#a-host-without-asgi)
-writes it through `RequestLine`. A rule that names the middleware is its alone.
+writes it through `RequestLine`. A rule that names only the middleware is its alone.
 
 - REQUEST-1: The middleware writes exactly one `request.ended` line for each HTTP request, on the logger
   `logline.request`.
@@ -26,7 +26,8 @@ writes it through `RequestLine`. A rule that names the middleware is its alone.
   `_OTHER` for any other token.
 - REQUEST-6: `outcome` is `cancelled` when a `BaseException` that is no `Exception` was raised, else `failed`
   after an `Exception` or from status 500, else `ok`, a 4xx included.
-- REQUEST-7: `status` is the status sent before the line is written, and 500 when none was.
+- REQUEST-7: `status` is the status the middleware saw sent, or a `RequestLine` host set, before the line is
+  written, else 500.
 - REQUEST-8: The middleware writes the line with the last body chunk, else when the app ends: later work is not
   in `duration_ms`, and a later exception changes neither `outcome` nor `status`.
 - REQUEST-9: `sub` is `null` until the host calls `set_sub` with the request's scope.
