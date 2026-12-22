@@ -32,5 +32,6 @@ def test_a_host_report_outside_the_middleware_changes_nothing(
 
 
 def test_a_request_line_reads_its_headers_case_insensitively() -> None:
+    """REQUEST-14."""
     with RequestLine("GET", [("TRACEPARENT", INCOMING_TRACEPARENT)]):
         assert current_trace_id() == INCOMING_TRACE_ID

@@ -3,8 +3,9 @@
 The fleet's shared Python logger. Every app and service that calls it writes the same JSON record to
 stdout, one request line per HTTP request, and carries W3C trace context across calls. It builds on
 [structlog](https://www.structlog.org/) and [opentelemetry-api](https://opentelemetry.io/docs/languages/python/);
-it imports no web framework. The reader is the developer who wires a host in; what a line must look like
-is the [logging standard](docs/logging-standard.md).
+it imports no web framework. The reader is the developer who wires a host in: what a request's and a
+WebSocket session's lines carry, and what a host does for them, is the [host contract](docs/host-contract.md),
+and what a line must look like is the [logging standard](docs/logging-standard.md).
 
 Distribution `overnightworks-logline`, import package `logline`.
 
@@ -77,194 +78,11 @@ if __name__ == "__main__":
 - `app.add_middleware(RequestLineMiddleware)` goes after the app's other middleware, so they run inside the
   request's trace.
 - `set_sub(scope, sub)` and `set_client_ip(scope, ip)` take the ASGI scope. Call them from an async or a sync
-  endpoint, from a dependency, or from below a `BaseHTTPMiddleware`. Outside an HTTP request they do nothing.
+  endpoint, from a dependency, or from below a `BaseHTTPMiddleware`. Outside a request or a WebSocket session they do nothing.
   They may run at any point before the response ends, so a sign-in callback that establishes the person calls
   `set_sub` itself.
 - `set_route(scope, template)` names the route of an answer the framework leaves without one; see
-  [The request line](#the-request-line).
-
-## The request line
-
-The middleware writes one line per HTTP request on the logger `logline.request`, with `event`
-`logline.REQUEST_EVENT` (`request.ended`) and `outcome`, `method`, `route`, `status`, `duration_ms`, `sub`, `ip`,
-`span_id` and `parent_span_id`. A host without ASGI writes the same line through `RequestLine` ([below](#a-host-without-asgi)), which the
-middleware uses too, so the `method`, `outcome`, `sub`, `ip` and `error_type` rules hold for both. What reads
-the ASGI scope, the response messages or the server's answer belongs to the middleware alone, and is marked so; a
-`RequestLine` host does that part itself:
-
-- `method` is one of `CONNECT`, `DELETE`, `GET`, `HEAD`, `OPTIONS`, `PATCH`, `POST`, `PUT` and `TRACE`, and any other
-  token is `_OTHER`, so the field takes a closed set of values.
-- `outcome` is `failed` when the app raised an `Exception` or the status is 5xx, `cancelled` when the app raised
-  another `BaseException` (a cancellation), and `ok` otherwise, a 4xx status included: a refused request is
-  the app's answer, not a failure. A host compares `event` with `REQUEST_EVENT`, never with the literal.
-  Under the middleware such a `BaseException` still reaches the server, which answers 500 before the response
-  starts, so the line then reads `cancelled` with `status` 500; once the response has started, the line keeps the
-  status already sent, such as 200, with `cancelled`: read the two together.
-- `route` is the route template (`/notes/{note_id}`), never the path: the template the host gave to
-  `set_route`. Under the middleware, else what the framework left in `scope["route"]`, which inside a mounted
-  FastAPI app is that app's own template, relative to the mount. `null` means neither: no route matched (404), a
-  gate answered before the router (401), or a `Mount` (static files, a mounted ASGI app) or a plain Starlette
-  `Route` or `WebSocketRoute` answered under FastAPI, which leaves the template only for an `APIRoute`, and the host did not call
-  `set_route`. An exception that reaches the middleware logs 500, or the status already sent.
-- `sub` is `null` until the host calls `set_sub` with the ASGI scope.
-- `ip` is the client address: under the middleware the ASGI client address until the host calls `set_client_ip`,
-  for `RequestLine` the `ip` the host passed.
-- `duration_ms` runs until the line is written. Under the middleware that is the last body chunk, so background
-  work after the response is not counted, and a `sub` or `ip` set there is too late; the line is written then, so
-  an exception raised after that leaves the line's `outcome` and `status` as the response wrote them. A
-  `RequestLine` ends where the host ends it, `end()` or the end of the block, [below](#a-host-without-asgi).
-- The line has no `error_type`. The layer where the exception stops writes the one line that carries it: under
-  uvicorn `asgi_app.failed`, for a host without ASGI the host's own failure line.
-- `span_id` is the request's span, the one `outgoing_headers()` hands on outside a step, and `parent_span_id` is the
-  span id of the incoming `traceparent`, `null` for a request that starts a trace.
-- A WebSocket session gets its own line, below.
-
-The line is written at INFO whatever `LOG_LEVEL` says: no setting turns it off.
-
-### The WebSocket session line
-
-The middleware writes one line per WebSocket session when the app returns, on the logger `logline.request` at INFO,
-whatever `LOG_LEVEL` says, from the ASGI messages and so under any server. Its `event` is `logline.WEBSOCKET_EVENT` (`websocket.ended`), and a host compares `event` with
-`WEBSOCKET_EVENT`, never with the literal. It carries `outcome`, `route`, `duration_ms`, `sub`, `ip`, `close_code`, `span_id` and `parent_span_id`, and `status`
-when the upgrade was not accepted. `set_sub`, `set_client_ip` and `set_route` work in a WebSocket scope as they do in a request, and `route`,
-`sub` and `ip` read as they do there.
-
-- `outcome` is `ok` for an accepted session, `failed` when the app raised an `Exception` and `cancelled` when it
-  raised another `BaseException`. An upgrade the app did not accept is `refused` when the app answered it (a denial
-  response, or a close before accept) and `failed` when it returned without answering.
-- `status` is the HTTP status the client got: the denial response's, 403 for a close before accept, and 500 when the
-  app raised or returned without answering. An accepted session has no `status`.
-- `close_code` is the code of the last close message of either side, and `null` when none was seen, such as when the
-  app raised and the server closed the socket itself, and for an upgrade that was not accepted.
-- `duration_ms` runs from the upgrade to the app's return.
-- `span_id` is the session's span, `parent_span_id` the span id of the upgrade's `traceparent`, `null` without a
-  valid one.
-- `trace_id` is the session's, as for a request: the trace of the upgrade's `traceparent` when it is valid, else a
-  new one, so the app's own lines, `asgi_app.failed` and the session line of a refused or failed upgrade read together
-  by one id. A turn on the socket has its own trace and the session's is current again after it (see
-  [A turn on a WebSocket](#a-turn-on-a-websocket)). Three gaps: one trace spans a whole session, which may last hours,
-  and a turn started with `unit_trace(None)` is not linked to it; a call a host makes outside a turn carries the
-  session's trace into the service it calls; and uvicorn's legacy `ws="websockets"` implementation writes from
-  another task, so its lines stay without a trace.
-
-A host without the middleware gets no session line.
-
-A host that wrapped the whole socket in `unit_trace` drops that wrapper: the session is in a trace already, and a
-second one would, without a valid incoming `traceparent`, give the host's lines another id than the session
-line. A step that must stay out of the session's trace, such as a call made outside a turn, runs in
-`unit_trace(None)`.
-
-### The route of a mount or a plain route
-
-Under FastAPI a `Mount`, a plain Starlette `Route` and a `WebSocketRoute` leave no template, so the host names it where it
-answers. A later call replaces an earlier one, and `set_route` on an `APIRoute` replaces its template. The
-template is a literal pattern such as `/static` or `/mcp`, written in the code, never the raw path or a value
-from the request: a path or a request value in `route` puts personal data and unbounded values into every
-line. An empty template logs `null`, as when no template is known, and does not fall back to the framework's
-route.
-
-```python
-from starlette.requests import Request
-from starlette.responses import JSONResponse
-from starlette.routing import Route
-from starlette.staticfiles import StaticFiles
-from starlette.types import ASGIApp, Receive, Scope, Send
-
-from logline import set_route
-
-
-def named(template: str, app: ASGIApp) -> ASGIApp:
-    async def named_app(scope: Scope, receive: Receive, send: Send) -> None:
-        set_route(scope, template)
-        await app(scope, receive, send)
-
-    return named_app
-
-
-async def mcp(request: Request) -> JSONResponse:
-    set_route(request.scope, "/mcp")
-    return JSONResponse({"ok": True})
-
-
-app.mount("/static", named("/static", StaticFiles(directory="static")))  # a mounted app
-app.router.routes.append(Route("/mcp", mcp))  # a plain Route endpoint
-```
-
-### The client address
-
-A host with its own client-address decider hands its answer over, for example webauth's:
-
-```python
-set_client_ip(request.scope, resolve_client_ip(request))
-```
-
-A host without one runs uvicorn with proxy headers, trusting only the network of its reverse proxy:
-
-```python
-uvicorn.run(app, log_config=None, proxy_headers=True, forwarded_allow_ips="<the proxy's network>")
-```
-
-## A host without ASGI
-
-A host whose server is not ASGI, such as one built on the standard library's `http.server`, writes the request line
-through `RequestLine(method, headers, *, ip=None)` and never rebuilds it: the `method` coding, the `outcome` rule, the
-status when none was sent and the trace are the ones above. `headers` are the request's (name, value) pairs of
-text, read case-insensitively, so a host passes its header items as they are; `ip` is the client address, and
-`null` in the line when the host has none. The line's `sub` is always `null`. The object serves one request. Its
-stopwatch starts when it is constructed, and the block runs in the request's trace, the incoming one or a new one,
-so every line logged inside carries its `trace_id`. The line carries the request's `span_id` and `parent_span_id`
-like the middleware's.
-
-```python
-import logging
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
-from logline import RequestLine
-
-logger = logging.getLogger(__name__)
-
-
-class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        with RequestLine(self.command, self.headers.items(), ip=self.client_address[0]) as line:
-            line.set_route("/notes")
-            line.set_status(200)
-            self.send_response(200)
-            self.end_headers()
-
-
-class Server(ThreadingHTTPServer):
-    daemon_threads = False
-
-    def handle_error(self, request, client_address):
-        logger.exception("request_handling.failed")
-```
-
-- `set_route(template)` sets the route at any point of the block and takes a literal template, never the path.
-  There is no framework route to fall back on: `route` is `null` until the host sets it.
-- `set_status(status)` is called where the host sends the status line, not earlier, so the line reports what the
-  client got. A request that sets none reads 500.
-- The line is written when the block ends. `end()` writes it earlier, for a host whose response ends before the
-  block does, and the end of the block then writes nothing more.
-- An `Exception` that leaves the block makes the line `failed`, and any other `BaseException` makes it
-  `cancelled`, with status 500 in the line when none was set. `RequestLine` sends nothing: what the client gets
-  is the host's, and a standard-library server closes the connection without an answer.
-- The host's `handle_error` writes the failure line, with the traceback (`logger.exception`) and no request
-  value. The exception leaves the block with the trace attached, so that line carries the request's `trace_id`,
-  and `request.ended` has no `error_type`.
-- A client that disconnects reads as under the middleware: the disconnect exception (`BrokenPipeError`,
-  `ConnectionResetError`) leaving the block makes the line `failed`, and one the host catches inside the block
-  reads `ok` with the status already set. There is no separate disconnect outcome.
-- The standard library's `handle_error` is reached by an `Exception` only. A `BaseException` that is not one ends the
-  handler thread, and `configure`'s hook writes `thread.crashed` beside the `cancelled` request line. The
-  `thread.crashed` line carries no `trace_id`, so read the two together by time, not by trace id. Time joins them
-  only approximately, above all with concurrent requests.
-  `SystemExit` is the exception: the request line reads `cancelled` and the hook writes no `thread.crashed`, as for
-  any thread that ends with it.
-- Known gap: an exception that leaves the block leaves the trace attached to the thread. A host that catches it
-  outside the block and keeps the connection stacks the next request's trace on the stale one. The standard
-  library closes the connection after `handle_error`, so a host built as above is not affected. A pool worker is not
-  affected either: it detaches the context its work item ran in ([Outgoing calls](#outgoing-calls)).
+  [the route of a mount or a plain route](docs/host-contract.md#the-route-of-a-mount-or-a-plain-route).
 
 ## Trace context
 
@@ -290,7 +108,7 @@ A host without ASGI gets the same trace from `RequestLine`. `logline.trace.reque
 hands over as text or as bytes, in any case.
 
 A WebSocket session runs in a trace the same way, from the upgrade's `traceparent` and `tracestate`
-([The WebSocket session line](#the-websocket-session-line)).
+([The WebSocket session line](docs/host-contract.md#the-websocket-session-line)).
 
 ### Outgoing calls
 
@@ -451,7 +269,7 @@ and their `reason`, `status`, `task_count` and `error_type` values are public: r
 
 An upgrade that reaches the app is never a `websocket_upgrade.refused` line: a denial response, a close before accept
 and an app that returned without answering are `websocket.ended` lines (see
-[The WebSocket session line](#the-websocket-session-line)), under uvicorn's default WebSocket protocol and under
+[The WebSocket session line](docs/host-contract.md#the-websocket-session-line)), under uvicorn's default WebSocket protocol and under
 `ws="wsproto"`, which writes no refusal record of its own. `configure` drops websockets' `connection open`, its `connection closed` (the session line or the refusal says the same, and a
 connection that never became a WebSocket has no record to keep),
 uvicorn's `ASGI callable returned without completing handshake.` and `... without sending handshake.`, and the

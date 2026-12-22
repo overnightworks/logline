@@ -1,6 +1,5 @@
 import contextlib
 import logging
-import time
 from collections.abc import Callable
 from enum import Enum, auto
 from operator import methodcaller
@@ -8,6 +7,7 @@ from operator import methodcaller
 import pytest
 
 from logline.step import FailedRuns, Outcome, StepTimer
+from tests.support.clock import Clock
 
 _LOGGER = "scenario.steps"
 _EVENT = "gateway_call.ended"
@@ -33,27 +33,6 @@ class _Ending(Enum):
     BLOCK = auto()
     RAISING_BLOCK = auto()
     NO_BLOCK = auto()
-
-
-class _Clock:
-    """A clock that moves only when the test advances it."""
-
-    def __init__(self) -> None:
-        self.now = 1000.0
-
-    def read(self) -> float:
-        return self.now
-
-    def advance(self, seconds: float) -> None:
-        self.now += seconds
-
-
-@pytest.fixture
-def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
-    """Give the test the clock every timer reads its durations on."""
-    manual = _Clock()
-    monkeypatch.setattr(time, "perf_counter", manual.read)
-    return manual
 
 
 @pytest.fixture
@@ -482,7 +461,7 @@ def test_a_failed_steps_line_carries_neither_the_message_nor_a_traceback(
 
 
 def test_a_field_named_like_a_key_the_timer_owns_never_reaches_the_line(
-    step_records: pytest.LogCaptureFixture, clock: _Clock
+    step_records: pytest.LogCaptureFixture, clock: Clock
 ) -> None:
     with StepTimer(
         _EVENT,
@@ -515,7 +494,7 @@ def test_a_field_added_under_a_log_record_attribute_name_raises_out_of_the_block
 
 
 def test_a_step_counts_from_its_construction_not_from_the_block(
-    step_records: pytest.LogCaptureFixture, clock: _Clock
+    step_records: pytest.LogCaptureFixture, clock: Clock
 ) -> None:
     step = _timer()
     clock.advance(_SECONDS_BEFORE_FIRST_OUTPUT)
@@ -531,7 +510,7 @@ def test_a_step_counts_from_its_construction_not_from_the_block(
 
 
 def test_the_first_output_mark_keeps_only_the_first_call(
-    step_records: pytest.LogCaptureFixture, clock: _Clock
+    step_records: pytest.LogCaptureFixture, clock: Clock
 ) -> None:
     """EVENT-8."""
     with _timer() as step:
@@ -546,7 +525,7 @@ def test_the_first_output_mark_keeps_only_the_first_call(
 
 
 def test_a_step_given_a_past_start_counts_its_durations_from_it(
-    step_records: pytest.LogCaptureFixture, clock: _Clock
+    step_records: pytest.LogCaptureFixture, clock: Clock
 ) -> None:
     step = _timer(started_at=clock.now - _EARLIER_START_SECONDS)
     step.first_output()
@@ -560,7 +539,7 @@ def test_a_step_given_a_past_start_counts_its_durations_from_it(
 
 
 def test_a_step_given_a_start_in_the_future_raises_and_writes_no_line(
-    step_records: pytest.LogCaptureFixture, clock: _Clock
+    step_records: pytest.LogCaptureFixture, clock: Clock
 ) -> None:
     with pytest.raises(ValueError, match="started_at"):
         _timer(started_at=clock.now + _EARLIER_START_SECONDS)
