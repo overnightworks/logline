@@ -36,7 +36,10 @@ from tests.support.apps import (
 )
 from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.serving import Call, get, serve_requests
-from tests.support.standard import assert_carried_only_under_person_fields
+from tests.support.standard import (
+    assert_carried_only_under_person_fields,
+    denied_field_names,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
@@ -291,6 +294,8 @@ def test_the_sub_and_the_client_address_stand_only_under_person_fields_of_the_li
 
     (line,) = lines.request_lines()
     assert_carried_only_under_person_fields(line, SUB, _FORWARDED_CLIENT)
+    assert (line["sub"], line["ip"]) == (SUB, _FORWARDED_CLIENT)
+    assert {"subject_id", "user_id"} <= set(denied_field_names)
 
 
 def test_no_credential_header_query_or_body_reaches_any_line(
