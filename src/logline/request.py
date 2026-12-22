@@ -75,14 +75,23 @@ def _open_record(scope: Scope) -> _RequestRecord:
 
 
 def set_sub(scope: Scope, sub: str | None) -> None:
-    """Report the person's `sub` for this request's or session's line; no effect elsewhere."""
+    """Report the person's `sub` for this request's or session's line; no effect elsewhere.
+
+    Call it from an async or sync endpoint, a dependency or below a `BaseHTTPMiddleware`, before
+    the response ends or the session's app returns; a sign-in callback that establishes the person
+    calls it itself.
+    """
     record = _record_of(scope)
     if record is not None:
         record.sub = sub
 
 
 def set_client_ip(scope: Scope, ip: str | None) -> None:
-    """Report the client address for this request's or session's line; no effect elsewhere."""
+    """Report the client address for this request's or session's line; no effect elsewhere.
+
+    Call it from an async or sync endpoint, a dependency or below a `BaseHTTPMiddleware`, before
+    the response ends or the session's app returns.
+    """
     record = _record_of(scope)
     if record is not None:
         record.ip = ip
@@ -91,8 +100,9 @@ def set_client_ip(scope: Scope, ip: str | None) -> None:
 def set_route(scope: Scope, template: str) -> None:
     """Report the route template for this request's or session's line; no effect elsewhere.
 
-    The template is a literal pattern such as `/static`, never the raw path or a request value.
-    An empty template logs `null` and does not fall back to the framework's route.
+    Call it where the request or session is answered, before the response ends or the session's app
+    returns. The template is a literal pattern such as `/static`, never the raw path or a request
+    value. An empty template logs `null` and does not fall back to the framework's route.
     """
     record = _record_of(scope)
     if record is not None:

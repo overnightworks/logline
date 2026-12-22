@@ -1,17 +1,24 @@
 import pytest
 
 from logline import REQUEST_EVENT, Outcome
+from logline.standard import BASE_KEYS, CLOSING_LINE_KEYS
 from tests.support.apps import CANCELLED_PATH, HOST_ROUTE, UNAVAILABLE_PATH
 from tests.support.incoming_trace import INCOMING_SPAN_ID, INCOMING_TRACE_ID, INCOMING_TRACEPARENT
 from tests.support.serving import Call, get
-from tests.support.standard import assert_carried_only_under_person_fields
+from tests.support.standard import (
+    REQUEST_LINE_FIELDS,
+    assert_carried_only_under_person_fields,
+)
 from tests.support.threaded_host import (
     ENDED_EARLY_PATH,
     ENDED_IN_ANOTHER_TRACE_PATH,
+    ENDED_THEN_CANCELLED_PATH,
+    ENDED_THEN_RAISES_PATH,
     HANDLE_ERROR_EVENT,
     HANDLED_EVENT,
     HOST_LOGGER,
     LOGGING_PATH,
+    NO_IP_PATH,
     NO_STATUS_PATH,
     OK_PATH,
     RAISES_PATH,
@@ -46,6 +53,7 @@ def test_a_threaded_host_writes_the_requests_method_outcome_and_status(
     status: int,
     outcome: Outcome,
 ) -> None:
+    """REQUEST-4, REQUEST-5, REQUEST-6, REQUEST-7."""
     _, lines = serve_threaded_requests(capsys, [Call(path, method=sent)])
 
     (line,) = lines.request_lines()
@@ -55,11 +63,13 @@ def test_a_threaded_host_writes_the_requests_method_outcome_and_status(
         outcome.value,
         status,
     )
+    assert line.keys() == BASE_KEYS | CLOSING_LINE_KEYS | REQUEST_LINE_FIELDS
 
 
 def test_a_threaded_host_reports_the_client_address_it_passed_no_sub_and_the_route_it_sets(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """REQUEST-10, REQUEST-13."""
     # One server per request: a handler writes its line after it answered, so two requests of
     # one server may write their lines in either order.
     _, plain_lines = serve_threaded_requests(capsys, [get(OK_PATH)])
@@ -83,6 +93,7 @@ def test_a_threaded_host_writes_the_client_address_only_under_person_fields(
 def test_a_threaded_host_continues_the_incoming_trace_on_every_line_of_the_request(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """REQUEST-14."""
     _, lines = serve_threaded_requests(
         capsys, [Call(LOGGING_PATH, headers={"traceparent": INCOMING_TRACEPARENT})]
     )
@@ -96,6 +107,7 @@ def test_a_threaded_host_continues_the_incoming_trace_on_every_line_of_the_reque
 def test_a_threaded_host_starts_a_new_trace_for_a_request_without_one(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """REQUEST-14."""
     # One server per request: two requests of one server may write their lines in either order.
     traces: list[tuple[object, object]] = []
     for _ in range(2):
@@ -111,6 +123,7 @@ def test_a_threaded_host_starts_a_new_trace_for_a_request_without_one(
 def test_the_hosts_failure_line_joins_the_trace_and_a_base_exception_leaves_a_crash_line(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """REQUEST-15."""
     _, lines = serve_threaded_requests(
         capsys,
         [
@@ -129,10 +142,19 @@ def test_the_hosts_failure_line_joins_the_trace_and_a_base_exception_leaves_a_cr
     ]
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        pytest.param(ENDED_EARLY_PATH, id="the-block-returns"),
+        pytest.param(ENDED_THEN_RAISES_PATH, id="an-exception-leaves-the-block"),
+        pytest.param(ENDED_THEN_CANCELLED_PATH, id="a-base-exception-leaves-the-block"),
+    ],
+)
 def test_ending_the_line_before_the_block_ends_writes_it_once(
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], path: str
 ) -> None:
-    _, lines = serve_threaded_requests(capsys, [get(ENDED_EARLY_PATH)])
+    """REQUEST-6, REQUEST-7."""
+    _, lines = serve_threaded_requests(capsys, [get(path)])
 
     (line,) = lines.request_lines()
     assert (line["outcome"], line["status"]) == ("ok", 200)
@@ -168,6 +190,16 @@ def test_a_threaded_host_follows_the_global_propagator_when_otel_propagators_is_
 
     (line,) = lines.request_lines()
     assert line["trace_id"] not in {None, INCOMING_TRACE_ID}
+
+
+def test_a_request_line_without_a_client_address_logs_null_for_ip_and_sub(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """REQUEST-13."""
+    _, lines = serve_threaded_requests(capsys, [get(NO_IP_PATH)])
+
+    (line,) = lines.request_lines()
+    assert (line["ip"], line["sub"]) == (None, None)
 
 
 def test_a_step_entered_outside_a_trace_keeps_no_trace_when_it_ends_inside_a_trace(

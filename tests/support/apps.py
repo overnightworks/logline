@@ -1,10 +1,11 @@
 import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
 
 import structlog
-from fastapi import BackgroundTasks, FastAPI, Request, WebSocket
+from fastapi import BackgroundTasks, FastAPI, Request, WebSocket, WebSocketDisconnect
 from opentelemetry import baggage, context, propagate, trace
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import JSONResponse, Response, StreamingResponse
@@ -29,6 +30,9 @@ HOST_ROUTE = "/host-template"
 SUPERSEDED_ROUTE = "/superseded-template"
 GATED_PATH = "/gated"
 UNAVAILABLE_PATH = "/unavailable"
+SERVER_ERROR_PATH = "/server-error"
+STREAM_RAISES_PATH = "/stream-raising"
+STREAM_CANCELLED_PATH = "/stream-cancelled"
 CANCELLED_PATH = "/cancelled"
 MOUNTED_APP = "/mounted"
 STATIC_MOUNT = "/static"
@@ -42,9 +46,13 @@ WEBSOCKET_DENIED_PATH = "/ws-denied"
 WEBSOCKET_DENIED_STATUS = 401
 WEBSOCKET_CLOSED_PATH = "/ws-closed-before-accept"
 WEBSOCKET_SILENT_PATH = "/ws-silent"
+WEBSOCKET_CLOSED_THEN_RAISES_PATH = "/ws-closed-then-boom"
 WEBSOCKET_SERVER_CLOSES_PATH = "/ws"
 WEBSOCKET_CLIENT_CLOSES_PATH = "/ws-waiting"
+WEBSOCKET_BOTH_CLOSE_PATH = "/ws-both-close"
+WEBSOCKET_LATER_CLOSE_CODE = 4002
 WEBSOCKET_RAISES_PATH = "/ws-boom"
+WEBSOCKET_RAISES_BEFORE_ACCEPT_PATH = "/ws-boom-before-accept"
 WEBSOCKET_CANCELLED_PATH = "/ws-cancelled"
 WEBSOCKET_TRACE_PATH = "/ws-trace"
 WEBSOCKET_LEAKS_CONTEXT_PATH = "/ws-leaks-context"
@@ -200,6 +208,10 @@ def _add_failure_routes(app: FastAPI) -> None:
     async def unavailable() -> Response:
         return Response(status_code=503)
 
+    @app.get(SERVER_ERROR_PATH)
+    async def server_error() -> Response:
+        return Response(status_code=500)
+
     @app.get(CANCELLED_PATH)
     async def cancelled() -> None:
         raise asyncio.CancelledError
@@ -235,9 +247,34 @@ def _add_streaming_routes(app: FastAPI) -> None:
     async def stream() -> StreamingResponse:
         async def chunks() -> AsyncIterator[bytes]:
             yield b"first chunk"
+            _log_background_work()
             yield b"last chunk"
 
         return StreamingResponse(chunks())
+
+    @app.get(STREAM_RAISES_PATH)
+    async def stream_raising() -> Response:
+        return _BrokenStream(RuntimeError())
+
+    @app.get(STREAM_CANCELLED_PATH)
+    async def stream_cancelled() -> Response:
+        return _BrokenStream(asyncio.CancelledError())
+
+
+class _BrokenStream(Response):
+    """A response that starts, sends a chunk and then raises.
+
+    A `StreamingResponse` would swallow a cancellation from its chunks in its task group.
+    """
+
+    def __init__(self, failure: BaseException) -> None:
+        super().__init__()
+        self._failure = failure
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"first chunk", "more_body": True})
+        raise self._failure
 
 
 def _raise_chained() -> None:
@@ -360,6 +397,7 @@ def _add_websocket_ending_routes(app: FastAPI) -> None:
         await websocket.accept()
         await websocket.send_text(WEBSOCKET_GREETING)
         await websocket.close()
+        _log_background_work()
 
     @app.websocket(WEBSOCKET_DENIED_PATH)
     async def denied_socket(websocket: WebSocket) -> None:
@@ -383,12 +421,33 @@ def _add_websocket_ending_routes(app: FastAPI) -> None:
         async for _ in websocket.iter_text():
             pass
 
+    @app.websocket(WEBSOCKET_BOTH_CLOSE_PATH)
+    async def answering_close_socket(websocket: WebSocket) -> None:
+        _log_inside_the_session()
+        await websocket.accept()
+        async for _ in websocket.iter_text():
+            pass
+        # The client is gone: a server may refuse this close, the legacy one with RuntimeError.
+        with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+            await websocket.close(WEBSOCKET_LATER_CLOSE_CODE)
+
 
 def _add_websocket_failure_and_context_routes(app: FastAPI) -> None:
+    @app.websocket(WEBSOCKET_CLOSED_THEN_RAISES_PATH)
+    async def failing_after_refusal(websocket: WebSocket) -> None:
+        _log_inside_the_session()
+        await websocket.close()
+        raise RuntimeError(WEBSOCKET_FAILURE_MESSAGE)
+
     @app.websocket(WEBSOCKET_RAISES_PATH)
     async def failing_socket(websocket: WebSocket) -> None:
         _log_inside_the_session()
         await websocket.accept()
+        raise RuntimeError(WEBSOCKET_FAILURE_MESSAGE)
+
+    @app.websocket(WEBSOCKET_RAISES_BEFORE_ACCEPT_PATH)
+    async def failing_upgrade(_websocket: WebSocket) -> None:
+        _log_inside_the_session()
         raise RuntimeError(WEBSOCKET_FAILURE_MESSAGE)
 
     @app.websocket(WEBSOCKET_CANCELLED_PATH)

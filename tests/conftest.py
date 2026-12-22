@@ -21,6 +21,7 @@ loggers = importlib.import_module("tests.support.loggers")
 all_loggers = loggers.all_loggers
 a_new_logger = loggers.a_new_logger
 echo = importlib.import_module("tests.support.outgoing_clients").echo
+clock = importlib.import_module("tests.support.clock").clock
 
 
 @pytest.fixture
