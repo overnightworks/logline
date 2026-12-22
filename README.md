@@ -106,8 +106,8 @@ the ASGI scope, the response messages or the server's answer belongs to the midd
   gate answered before the router (401), or a `Mount` (static files, a mounted ASGI app) or a plain Starlette
   `Route` or `WebSocketRoute` answered under FastAPI, which leaves the template only for an `APIRoute`, and the host did not call
   `set_route`. An exception that reaches the middleware logs 500, or the status already sent.
-- `sub` is `null` until the host calls `set_sub`.
-- `ip` is the client address until the host calls `set_client_ip`: under the middleware the ASGI client address,
+- `sub` is `null` until the host calls `set_sub` with the ASGI scope.
+- `ip` is the client address: under the middleware the ASGI client address until the host calls `set_client_ip`,
   for `RequestLine` the `ip` the host passed.
 - `duration_ms` runs until the line is written. Under the middleware that is the last body chunk, so background
   work after the response is not counted, and a `sub` or `ip` set there is too late; the line is written then, so
@@ -210,9 +210,10 @@ A host whose server is not ASGI, such as one built on the standard library's `ht
 through `RequestLine(method, headers, *, ip=None)` and never rebuilds it: the `method` coding, the `outcome` rule, the
 status when none was sent and the trace are the ones above. `headers` are the request's (name, value) pairs of
 text, read case-insensitively, so a host passes its header items as they are; `ip` is the client address, and
-`null` in the line when the host has none. The object serves one request. Its stopwatch starts when it is
-constructed, and the block runs in the request's trace, the incoming one or a new one, so every line logged inside
-carries its `trace_id`. The line carries the request's `span_id` and `parent_span_id` like the middleware's.
+`null` in the line when the host has none. The line's `sub` is always `null`. The object serves one request. Its
+stopwatch starts when it is constructed, and the block runs in the request's trace, the incoming one or a new one,
+so every line logged inside carries its `trace_id`. The line carries the request's `span_id` and `parent_span_id`
+like the middleware's.
 
 ```python
 import logging
@@ -239,9 +240,8 @@ class Server(ThreadingHTTPServer):
         logger.exception("request_handling.failed")
 ```
 
-- `set_sub(sub)`, `set_client_ip(ip)` and `set_route(template)` set the fields at any point of the block, and
-  `set_route` takes a literal template, never the path. There is no framework route to fall back on: `route` is
-  `null` until the host sets it.
+- `set_route(template)` sets the route at any point of the block and takes a literal template, never the path.
+  There is no framework route to fall back on: `route` is `null` until the host sets it.
 - `set_status(status)` is called where the host sends the status line, not earlier, so the line reports what the
   client got. A request that sets none reads 500.
 - The line is written when the block ends. `end()` writes it earlier, for a host whose response ends before the
