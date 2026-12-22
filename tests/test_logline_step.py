@@ -66,7 +66,7 @@ def test_a_step_writes_exactly_one_line_with_its_outcome_and_level(
     outcome: Outcome,
     extra: dict[str, str],
 ) -> None:
-    """EVENT-3, EVENT-4."""
+    """EVENT-3, EVENT-4, EVENT-5."""
     _, lines = serve_requests(capsys, [get(path)])
 
     line = _step_line(lines)
