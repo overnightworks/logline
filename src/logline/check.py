@@ -245,14 +245,17 @@ class _Judge:
                     root = alias.name.split(".")[0]
                     self._imports[root] = root
         elif isinstance(node, ast.ImportFrom):
-            # The leading dots keep a relative import from naming a standard or third-party module.
-            module = "." * node.level + (node.module or "")
-            for alias in node.names:
-                name = alias.asname or alias.name
-                # One map serves every scope of the file, so a relative import never displaces
-                # the absolute import another scope reads the name by.
-                if not (node.level and name in self._imports):
-                    self._imports[name] = f"{module}.{alias.name}"
+            self._read_from_import(node)
+
+    def _read_from_import(self, node: ast.ImportFrom) -> None:
+        # The leading dots keep a relative import from naming a standard or third-party module.
+        module = "." * node.level + (node.module or "")
+        for alias in node.names:
+            name = alias.asname or alias.name
+            # One map serves every scope of the file, so a relative import never displaces
+            # the absolute import another scope reads the name by.
+            if not (node.level and name in self._imports):
+                self._imports[name] = f"{module}.{alias.name}"
 
     def _read_constants(self) -> None:
         """Index the module-level names that stand for one string literal: a `Final` constant and
