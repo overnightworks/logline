@@ -170,6 +170,17 @@ _BINDING_CASES = [
         Rule.EVENT_NAME_SHAPE,
     ),
     case(
+        "a relative import ahead of the absolute from-import leaves its logger judged",
+        "from . import getLogger\n\ndef other():\n    from logging import getLogger\n\n"
+        '    getLogger().info("Bad")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
+        "a relative import ahead of the aliased absolute one leaves its logger judged",
+        'from . import lg\n\ndef other():\n    import logging as lg\n\n    lg.info("Bad")\n',
+        Rule.EVENT_NAME_SHAPE,
+    ),
+    case(
         "a relative import in a function leaves the file's own setup found",
         "import sys\n\ndef other():\n    from . import sys\n\nsys.excepthook = None\n",
         Rule.OWN_SETUP,
