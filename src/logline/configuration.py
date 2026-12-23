@@ -146,6 +146,12 @@ def _resolve_level(level: int | str | None) -> int:
 
 
 def _set_global_propagator() -> None:
+    """Set the global propagator to W3C trace context alone, unless `OTEL_PROPAGATORS` is set.
+
+    The global, not a propagator of logline's own, so that a library which only calls
+    `opentelemetry.propagate.inject` sends the same headers as logline and no baggage is continued
+    or forwarded anywhere in the process. A set variable is the operator's choice.
+    """
     # OpenTelemetry's own loader reads the variable the same way: empty counts as unset.
     if not os.environ.get(OTEL_PROPAGATORS):
         set_global_textmap(TraceContextTextMapPropagator())
@@ -170,10 +176,12 @@ def _route_uvicorn_through_root() -> None:
         uvicorn_logger.handlers.clear()
         uvicorn_logger.setLevel(logging.NOTSET)
         uvicorn_logger.propagate = True
+    # A later `dictConfig` removes handlers but never filters, so the access log, which carries
+    # the raw path, stays silent in every start mode.
     logging.getLogger("uvicorn.access").addFilter(_DROP_ALL)
     uvicorn_error = logging.getLogger("uvicorn.error")
-    # INFO whatever the root level: a refusal is INFO and must be seen under a quiet root, and
-    # websockets' DEBUG frames, which carry content, never reach the filter under a debug root.
+    # INFO whatever the root level: websockets' DEBUG frames, which carry content, never reach the
+    # filter under a debug root; under a quieter root the filter drops what the root level drops.
     uvicorn_error.setLevel(logging.INFO)
     uvicorn_error.addFilter(UVICORN_ERROR_RECORDS)
 
@@ -194,9 +202,11 @@ def apply_configuration(
         cache_logger_on_first_use=False,
     )
     root = logging.getLogger()
+    # Every root handler goes: one foreign stream handler would write lines that are not JSON.
     root.handlers.clear()
     root.addHandler(_json_stdout_handler(processors, sys.stdout if stream is None else stream))
     root.setLevel(root_level)
+    # A quiet root must not hide the line that audits every request.
     logging.getLogger(REQUEST_LOGGER_NAME).setLevel(logging.INFO)
     for name, cap in CAPPED_LOGGER_LEVELS.items():
         logging.getLogger(name).setLevel(max(cap, root_level))

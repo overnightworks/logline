@@ -1,6 +1,8 @@
 """How one WebSocket session ended, read from its ASGI messages under any server.
 
-This module imports no web framework: it speaks ASGI.
+The session is read from the `websocket` scope, so every WebSocket implementation of a server gets
+the same line, wsproto, which writes no refusal record, included. This module imports no web
+framework: it speaks ASGI.
 """
 
 from collections.abc import Callable

@@ -3,7 +3,8 @@ request of the process, a WebSocket opening handshake included, and into every w
 pool runs.
 
 Four carriers do it, each installed once and never removed; the state this module owns, on or off,
-decides whether they add anything:
+decides whether they add anything. Turning it off never reassigns a patched method, so a wrapper a
+host or a library puts on the same method afterwards survives:
 
 - a hook on `http.client.HTTPConnection`, which `urllib.request`, urllib3, requests and botocore go
   through; a CONNECT tunnel and urllib3's optional HTTP/2 do not pass it;
@@ -11,12 +12,14 @@ decides whether they add anything:
   installed them, which runs before every transport, custom and in-process ones included;
 - a hook on the public `send_request` of websockets' `ClientProtocol`, where the host installed
   it, which the asyncio and the sync client send their opening handshake through after the
-  caller's headers are merged; `websockets.legacy` does not pass it;
+  caller's headers are merged; `websockets.legacy` does not pass it. A hook on `connect()` would
+  run before that merge and append a second `traceparent` to a caller's own;
 - a hook on `concurrent.futures.ThreadPoolExecutor.submit`, which `Executor.map`, asyncio's
   `run_in_executor` and boto3's managed transfers go through: each work item runs with the
   OpenTelemetry context its submitter had, attached and detached around the item, so the item sees
   the submitter's trace whichever worker runs it and whatever an earlier item or the worker's start
-  left attached. No other context variable is carried. An executor class that overrides
+  left attached. No other context variable is carried, since copying all of them would reset
+  worker-local state such as Django's cache backends. An executor class that overrides
   `prepare_context`, such as `InterpreterPoolExecutor`, is left alone: its items cannot be wrapped.
 
 A request that already carries `traceparent` gets no propagator header at all, so a caller's

@@ -81,7 +81,8 @@ def _owner_context(context: Mapping[str, object]) -> contextvars.Context:
     """The context of the failed task or callback; empty where asyncio hands logline none.
 
     A plain future and a failure that names no task or handle have none, and the line then carries
-    no trace, never the one that happens to be current.
+    no trace, never the one current when the garbage collector or the loop got to it, which would
+    be another request's.
     """
     owner = next((thing for key in _OWNER_KEYS if (thing := context.get(key)) is not None), None)
     get_context = getattr(owner, "get_context", None)

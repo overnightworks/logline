@@ -53,6 +53,9 @@ def _method_code(method: str) -> str:
     return method if method in _STANDARD_METHODS else _Method.OTHER
 
 
+# The record lives in `scope["state"]`, one dict that `BaseHTTPMiddleware`, Starlette's routing and
+# the threadpool all see; a context variable set below `BaseHTTPMiddleware` would not reach the
+# middleware.
 @dataclass(slots=True)
 class _RequestRecord:
     sub: str | None
@@ -115,6 +118,12 @@ def _client_host(scope: Scope) -> str | None:
 
 
 def _note_framework_route(scope: Scope, record: _RequestRecord) -> None:
+    """Take the framework's route template when the host set none, and never derive one.
+
+    A route is never re-matched from the path: a template derived that way would carry the raw
+    values of a parameterised mount. So a mount or a plain route the framework does not template
+    logs `null`.
+    """
     if record.route is None:
         record.route = getattr(scope.get("route"), "path", None)
 
