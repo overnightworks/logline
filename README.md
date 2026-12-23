@@ -105,7 +105,7 @@ logline shows what the app logs; the app keeps its logs meaningful and safe:
 - An exception message is logged as written. A secret in a message, or in a field the app logs, is the app's
   defect: it raises and logs ids, never tokens or contents.
 - No `logging.config.dictConfig` after `configure`: it replaces the handlers `configure` installed.
-- uvicorn runs with `log_config=None` (see below).
+- uvicorn runs with `log_config=None` ([Starting uvicorn](docs/host-contract.md#starting-uvicorn)).
 - `configure` is the first call of the process; a crash before it stays Python's text on stderr.
 - A host's own `loop.set_exception_handler` wins over logline's coding. A host handler that falls back to
   `loop.default_exception_handler` gets the coded line.
@@ -115,72 +115,6 @@ logline shows what the app logs; the app keeps its logs meaningful and safe:
 
 `logline.check` judges some of them in a host's source
 ([What a machine checks](docs/logging-standard.md#what-a-machine-checks)).
-
-## Starting uvicorn
-
-Call `configure` first, then give uvicorn `log_config=None` and no `log_level`: `uvicorn.run(app, log_config=None)`
-or `uvicorn.Config(app, log_config=None)`. Under the uvicorn command line, call `configure` where the app
-module is imported or in the app factory. `configure` routes uvicorn's loggers to the JSON handler and keeps
-uvicorn's access log silent in every start mode, because the request line replaces it.
-
-`configure` also rewrites every record on `uvicorn.error`, and the refusal line websockets writes there for an
-upgrade that never reaches the app, into a literal event. Each keeps its level and carries no message text, process id, host, port or path. These events
-and their `reason`, `status`, `task_count` and `error_type` values are public: renaming one is a breaking change.
-
-| Event | Level | When | `reason` | Other field |
-| --- | --- | --- | --- | --- |
-| `server_bind.failed` | error | the server cannot bind its address | `port_taken` (address in use) or `os_error` | `error_type`: the `OSError` class |
-| `http_request.refused` | warning | uvicorn refuses a request | `invalid_request` (not valid HTTP or HTTP/2), `unsupported_upgrade`, `websocket_library_missing` (an upgrade, and no WebSocket library is installed) or `concurrency_limit` (answered 503) | none |
-| `asgi_app.contract_broken` | error | the app breaks the ASGI contract uvicorn checks | `response_not_started`, `response_not_completed` or `value_returned` (the app returned a value, which is left out) | none |
-| `websocket_frame.refused` | error | a client's text frame is not UTF-8 | `invalid_utf8` | none |
-| `app_lifespan.unsupported` | info | the app does not answer the lifespan scope | none | none |
-| `asgi_app.failed` | error | the app raises in an HTTP request or a WebSocket, with the traceback in `exception` | none | `error_type`: the exception class |
-| `websocket_upgrade.refused` | info | websockets answers a malformed WebSocket upgrade before any app task exists | none | `status`: the HTTP status |
-| `server_process.started`, `server_process.finished` | info | the server process starts and ends | none | none |
-| `server_process.limit_reached` | info | the server hit its request limit and stops | none | none |
-| `server_listen.started` | info | the server listens, whatever the address form | none | none |
-| `server_shutdown.started` | info | the server begins to stop | none | none |
-| `server_shutdown.waiting` | info | the stop waits for work left | `connections` (an open connection) or `background_tasks` (a request the client left) | none |
-| `server_shutdown.timed_out` | error | the graceful timeout ended and the server cancels the tasks left | none | `task_count`: the tasks cancelled |
-| `uvicorn.unknown_record` | the record's level | a record on `uvicorn.error` whose template logline does not know | none | none |
-
-An upgrade that reaches the app is never a `websocket_upgrade.refused` line: a denial response, a close before accept
-and an app that returned without answering are `websocket.ended` lines (see
-[The WebSocket session line](docs/host-contract.md#the-websocket-session-line)), under uvicorn's default WebSocket protocol and under
-`ws="wsproto"`, which writes no refusal record of its own. `configure` drops websockets' `connection open`, its `connection closed` (the session line or the refusal says the same, and a
-connection that never became a WebSocket has no record to keep),
-uvicorn's `ASGI callable returned without completing handshake.` and `... without sending handshake.`, and the
-refusal websockets writes in the task of the app, because the session line says the same. uvicorn's older
-`ws="websockets"` implementation writes that refusal from another task, so it still writes
-`websocket_upgrade.refused` beside the session line for a denial. uvicorn's "Waiting for application startup" and
-"Waiting for application shutdown" lines are dropped, because the next line says the same.
-
-A record of a template logline does not know, such as one a newer uvicorn adds, is the line
-`uvicorn.unknown_record` at its level, with no text and no traceback: a later release names it. The line the app's
-exception writes keeps its traceback in `exception`; no other `uvicorn.error` line carries one.
-
-### The app's startup and shutdown lines
-
-`RequestLineMiddleware` writes these lines from the ASGI `lifespan` scope, on the logger `logline.lifespan`, so they
-read the same under any ASGI server. They are public: renaming one is a breaking change.
-
-| Event | Level | When | Other field |
-| --- | --- | --- | --- |
-| `app_startup.completed`, `app_shutdown.completed` | info | the app answered the phase with `complete` | none |
-| `app_startup.failed`, `app_shutdown.failed` | error | the app answered the phase with `failed`, or raised after it received the phase's message, with the traceback in `exception` | `error_type`: the exception class |
-
-A `failed` answer carries the traceback of the exception being handled when the app sends it, as Starlette and FastAPI
-do; an app that sends `failed` outside an exception gets the line without `error_type` and `exception`. The
-middleware forwards the answer without its free-text `message`, so the server writes none. This changes what the
-server receives: hypercorn shows no message in its own error. An exception raised before the app received
-`lifespan.startup` is the ASGI spec's "lifespan unsupported" and writes no line.
-
-The completed lines follow `LOG_LEVEL`, as uvicorn's did: at `warning` or above they are not written. The failed
-lines are at error.
-
-A host without the middleware, or an app that has no lifespan, gets no `app_*` lines. Behind uvicorn the middleware
-owns them: `configure` drops uvicorn's own startup and shutdown lines, so a host that does not wrap its app loses
-them.
 
 ## Never logged
 

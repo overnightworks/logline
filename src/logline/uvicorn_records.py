@@ -159,6 +159,8 @@ def _is_redundant(record: logging.LogRecord) -> bool:
 
     A refusal the app's session line carries is written, in the app's task, while the middleware
     owns it; a refusal outside any session, such as a malformed upgrade, has no session line.
+    uvicorn's `ws="websockets"` implementation writes the refusal of a denial or a close before
+    accept from another task, so it stays beside the session line.
     """
     if record.msg == _WEBSOCKETS_REFUSAL_TEMPLATE:
         return in_owned_session()
