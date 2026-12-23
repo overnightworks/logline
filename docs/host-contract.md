@@ -432,7 +432,7 @@ this way.
   | `http_request.refused` | warning | uvicorn refuses a request or an upgrade | `invalid_request` (not valid HTTP or HTTP/2), `unsupported_upgrade`, `websocket_library_missing` (a WebSocket upgrade with no WebSocket protocol to take it, which also writes `unsupported_upgrade`) or `concurrency_limit` (answered 503) | none |
   | `asgi_app.contract_broken` | error | the app returns without a whole response, or returns a value | `response_not_started`, `response_not_completed` or `value_returned` (the value is left out) | none |
   | `websocket_frame.refused` | error | under `websockets-sansio`, a client's text frame is not UTF-8 | `invalid_utf8` | none |
-  | `app_lifespan.unsupported` | info | under `lifespan="auto"`, the app raises on the `lifespan` scope before it answers | none | none |
+  | `app_lifespan.unsupported` | info | under `lifespan="auto"`, an exception leaves the app's `lifespan` scope and it answered no `failed`, after a completed startup too | none | none |
   | `asgi_app.failed` | error | the app raises in an HTTP request or a WebSocket, with the traceback in `exception` | none | `error_type`: the exception class |
   | `websocket_upgrade.refused` | info | websockets refuses an upgrade outside a session the middleware owns: a malformed one, a denial or a close before accept of an app without the middleware, or one under `ws="websockets"` | none | `status`: the HTTP status |
   | `server_process.started`, `server_process.finished` | info | the server process starts and ends | none | none |
