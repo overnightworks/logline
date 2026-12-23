@@ -9,7 +9,7 @@ Distribution `overnightworks-logline`, import package `logline`.
 
 ## Install
 
-`overnightworks-logline` is not on PyPI. A host pins a tag by git. Put the tag in place of `vX.Y.Z`:
+logline needs Python 3.14 or newer. `overnightworks-logline` is not on PyPI. A host pins a tag by git. Put the tag in place of `vX.Y.Z`:
 
 ```toml
 dependencies = [
@@ -46,7 +46,6 @@ The host's `dependencies` stay as above.
 ## Quick start
 
 ```python
-import httpx
 import uvicorn
 from fastapi import FastAPI, Request
 
@@ -61,8 +60,6 @@ app.add_middleware(RequestLineMiddleware)
 @app.get("/notes/{note_id}")
 async def read_note(note_id: int, request: Request) -> dict[str, object]:
     set_sub(request.scope, "the-persons-sub")
-    async with httpx.AsyncClient() as client:
-        await client.get(f"http://tags.internal/notes/{note_id}")  # carries the request's trace
     return {"id": note_id}
 
 
