@@ -233,18 +233,34 @@ def test_a_completed_lifespan_is_one_info_line_for_each_phase(
     assert all(line.keys() == BASE_KEYS for line in lines)
 
 
+@pytest.mark.parametrize(
+    ("app", "events"),
+    [
+        pytest.param(
+            _answers_the_lifespan,
+            ["server_process.started", "server_shutdown.started", "server_process.finished"],
+            id="completed",
+        ),
+        pytest.param(
+            _raises_after_receiving_startup,
+            ["server_process.started"],
+            id="startup failed",
+        ),
+        pytest.param(
+            _raises_after_receiving_shutdown,
+            ["server_process.started", "server_shutdown.started", "server_process.finished"],
+            id="shutdown failed",
+        ),
+    ],
+)
 def test_an_app_without_the_middleware_writes_no_lifespan_line(
-    captured_logs: CapturedLogs,
+    captured_logs: CapturedLogs, app: App, events: list[str]
 ) -> None:
     """SERVER-10."""
     configure("lifespan-service")
 
-    _serve_lifespan(_answers_the_lifespan, "on")
+    _serve_lifespan(app, "on")
 
     logs = captured_logs()
     assert not [line for line in logs.all() if str(line["event"]).startswith("app_")]
-    assert _events(logs, UVICORN_ERROR_LOGGER) == [
-        "server_process.started",
-        "server_shutdown.started",
-        "server_process.finished",
-    ]
+    assert _events(logs, UVICORN_ERROR_LOGGER) == events
