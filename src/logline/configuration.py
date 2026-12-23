@@ -46,6 +46,8 @@ _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi"
 # server notice, the credentials file path botocore writes at INFO, and spoken text and
 # phonemes, which piper writes at DEBUG and WARNING and, since 1.9.0, under the name `piper_tts`,
 # and the malformed member of an incoming `tracestate` header, which OpenTelemetry logs at WARNING.
+# urllib3 writes a request's path and query at WARNING when it retries, the URL and the origin's
+# header text there when a response's headers do not parse, and both URLs of a redirect at INFO.
 CAPPED_LOGGER_LEVELS = {
     "httpx": logging.WARNING,
     "httpx2": logging.WARNING,
@@ -53,6 +55,7 @@ CAPPED_LOGGER_LEVELS = {
     "httpcore2": logging.WARNING,
     "mcp": logging.WARNING,
     "botocore": logging.WARNING,
+    "urllib3": logging.ERROR,
     "sqlalchemy.dialects.postgresql": logging.WARNING,
     "piper": logging.ERROR,
     "piper_tts": logging.ERROR,
