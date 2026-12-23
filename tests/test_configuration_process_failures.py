@@ -116,6 +116,15 @@ def test_a_crash_keeps_its_message_inside_the_traceback() -> None:
     assert SECRET not in str(outside_the_traceback(line))
 
 
+def test_a_process_that_exits_with_a_text_writes_it_on_stderr_and_no_line() -> None:
+    """CRASH-1."""
+    result = _run_failing_process("exit_with_text")
+
+    assert LogStream(result.stdout).events("process.crashed") == []
+    assert SECRET not in result.stdout
+    assert (result.returncode, result.stderr) == (1, f"{SECRET}\n")
+
+
 def test_an_unraisable_line_carries_no_message_and_no_object_text() -> None:
     """CRASH-2."""
     result = _run_failing_process("unraisable")

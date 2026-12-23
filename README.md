@@ -3,15 +3,13 @@
 The fleet's shared Python logger. Every app and service that calls it writes the same JSON record to
 stdout, one request line per HTTP request, and carries W3C trace context across calls. It builds on
 [structlog](https://www.structlog.org/) and [opentelemetry-api](https://opentelemetry.io/docs/languages/python/);
-it imports no web framework. The reader is the developer who wires a host in: what logline writes and reads in a
-process, which trace it carries and what a host does for it is the [host contract](docs/host-contract.md), and
-what a line must look like is the [logging standard](docs/logging-standard.md).
+it imports no web framework. This page is for the developer who wires a host in.
 
 Distribution `overnightworks-logline`, import package `logline`.
 
 ## Install
 
-`overnightworks-logline` is not on PyPI. A host pins a tag by git. Put the tag in place of `vX.Y.Z`:
+logline needs Python 3.14 or newer. `overnightworks-logline` is not on PyPI. A host pins a tag by git. Put the tag in place of `vX.Y.Z`:
 
 ```toml
 dependencies = [
@@ -48,7 +46,6 @@ The host's `dependencies` stay as above.
 ## Quick start
 
 ```python
-import httpx
 import uvicorn
 from fastapi import FastAPI, Request
 
@@ -63,8 +60,6 @@ app.add_middleware(RequestLineMiddleware)
 @app.get("/notes/{note_id}")
 async def read_note(note_id: int, request: Request) -> dict[str, object]:
     set_sub(request.scope, "the-persons-sub")
-    async with httpx.AsyncClient() as client:
-        await client.get(f"http://tags.internal/notes/{note_id}")  # carries the request's trace
     return {"id": note_id}
 
 
@@ -84,19 +79,10 @@ if __name__ == "__main__":
 - `set_route(scope, template)` names the route of an answer the framework leaves without one; see
   [the route of a mount or a plain route](docs/host-contract.md#the-route-of-a-mount-or-a-plain-route).
 
-## Outgoing calls
-
-Which trace an outgoing call and a thread pool's work carry is the
-[host contract](docs/host-contract.md#outgoing-calls).
-
 ## Testing a host
 
-`logline.testing` provides helpers for a host's in-process tests and imports no test framework:
-
-- `captured(service, *, level=None)` runs a block configured for `service` and yields a thread-safe `LogStream` bound directly to logline's root handler (leaving `sys.stdout` untouched, so capture works cleanly inside fixtures and nested blocks, and lines written from any thread inside the block are captured). Pass `level` (a logging integer or level name such as `"debug"`) to override `LOG_LEVEL` for the block. On exit it restores everything `configured` restores. One `configured` or `captured` block is open at a time per process, apart from nested ones: overlapping blocks in two threads restore the logging out of order.
-- `LogStream` holds captured NDJSON output (and can also wrap existing text, e.g. `LogStream(result.stdout)`) with `.text()`, `.all(*, logger_prefix="")` (only the lines whose `logger` starts with the prefix), `.events(event, *further_events, logger=None)` (the lines of any of the named events, in the order written; `logger` restricts all of them), `.of_logger(logger)`, `.request_lines()`, `.wait_for(event, *, logger=None, count=1, timeout=5.0)`, `await .await_for(...)`, and `.assert_no_secret(secret, *, logger_prefix="")`. A `LogStream` is also a text sink, with `.write(text, /)` and `.flush()`: a host whose entry point calls `configure` itself captures that call's lines with `with configured("notes"), contextlib.redirect_stdout(logs): configure_logging()`, where `logs = LogStream()` and `configured` restores the logging afterwards. Check a secret through `assert_no_secret`, never `secret in logs.text()`: a line writes a non-ASCII character, a double quote, a backslash or a control character as a JSON escape, so the text does not contain such a secret, while `assert_no_secret` matches it as the line escapes it.
-- `parse_lines(text, *, strict=True)` parses NDJSON into `list[LogLine]` (`type LogLine = dict[str, object]`), skipping blank lines and raising `ValueError` on malformed or non-object lines; pass `strict=False` to ignore non-`{` lines in mixed subprocess output. `LogStream(text, strict=False)` takes the same keyword for all its queries, so `LogStream(result.stdout, strict=False).events("app.started")` selects events from mixed output.
-- `configured(service)` calls `configure(service)` writing to `sys.stdout`, and on exit restores the process's logging as it was before: the handlers, filters, level and propagation of the root logger and of the uvicorn, `asyncio`, HTTP client, `logline.request` and capped library loggers ([What `configure` caps and drops](docs/host-contract.md#what-configure-caps-and-drops)), structlog's configuration and the stdlib logger class its factory installs, the process's and the threads' exception hooks, the unraisable-exception hook and the warning display, OpenTelemetry's global propagator, whether outgoing requests and thread pool work items carry the trace and whether asyncio's failures are coded. Inside the block a covered client's request, and a work item of a thread pool, carries the current trace ([Outgoing calls](docs/host-contract.md#outgoing-calls)), so a test that asserts a request's exact headers sees it. After the block requests and work items carry the trace only if they did before it; the carriers stay on the HTTP clients' methods and on `ThreadPoolExecutor.submit`, which `configured` never reassigns, so a wrapper the host or a library put on one survives.
+`logline.testing` lets a host's tests configure logline for a block, capture its JSON lines and query
+them; it imports no test framework. Its docstrings say what each helper does and restores.
 
 ```python
 from fastapi import FastAPI
@@ -121,16 +107,29 @@ def test_the_app_logs_its_request():
     assert request["route"] == "/notes/{note_id}"
 ```
 
+Check that a secret stays out of the lines with `logs.assert_no_secret(secret)`, never with
+`secret in logs.text()`: a line writes some characters as JSON escapes, so the text search misses such a secret.
+
+## Documentation
+
+- [Host contract](docs/host-contract.md): what logline writes and reads in a process, which trace it carries and
+  what a host does for it.
+- [Logging standard](docs/logging-standard.md): what a line must look like.
+- [Architecture overview](docs/ARCHITECTURE.md): which module owns what.
+- [Vision](docs/VISION.md): what logline is for.
+
 ## Versioning
 
 The version follows [semantic versioning](https://semver.org/). From 1.0 the public names are stable within a major:
-only renaming or removing one, or changing its signature, is a major, and a patch release never breaks one. The one
-semver exception: a change to the record, to an event name, to the headers `configure` puts on outgoing requests,
-to the trace it gives a thread pool's work or to `configure`'s policy touches hosts only, so it is a
-minor release with a **Breaking** note in the [release pages](https://github.com/overnightworks/logline/releases),
-because hosts pin a tag and take it deliberately. The public modules are `logline`, `logline.check`, `logline.testing` and `logline.trace`; a public name is one that a
-public module's `__all__` lists, and everything else may change in any release. Renaming a `Rule` code of
-`logline.check` is a breaking change.
+only renaming or removing one, or changing its signature, is a major, and a patch release never breaks one. Semver
+has two exceptions here, each a minor release with a **Breaking** note in the
+[release pages](https://github.com/overnightworks/logline/releases), never a patch, because hosts pin a tag and take
+it deliberately. One is a change to the record, to an event name, to the headers `configure` puts on outgoing
+requests, to the trace it gives a thread pool's work or to `configure`'s policy, all of which touch hosts only. The
+other is removing or renaming a public method or attribute of a public class, or changing its signature. The public
+modules are `logline`, `logline.check`, `logline.testing` and `logline.trace`; a public name is one that a public
+module's `__all__` lists. What is neither such a name nor a public method or attribute of a public class may change
+in any release. Renaming a `Rule` code of `logline.check` is a breaking change.
 
 `src/logline/standard.json`, with its path, keys and entries, is public too, since readers outside the package read it at
 a pinned tag. Adding a key, an entry, an attribute or a class is a minor release. Removing, renaming or moving one, or
@@ -138,8 +137,7 @@ changing what one means, is a minor release with a **Breaking** note, as a chang
 
 ## Development
 
-[AGENTS.md](AGENTS.md) holds the repository's commands and rules. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-says which module owns what; [docs/VISION.md](docs/VISION.md) says what logline is for.
+[AGENTS.md](AGENTS.md) holds the repository's commands and rules.
 
 ## Licence
 
