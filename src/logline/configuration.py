@@ -238,7 +238,8 @@ def configure(service: str) -> None:
     """Make every log line of this process one JSON object on stdout; call once at the entry point.
 
     `service` names the app or service. `SERVICE_VERSION` is read here and `LOG_LEVEL` sets the
-    root level; a malformed `LOG_LEVEL` raises `ValueError` before anything changes. It also writes
+    root level; a malformed `LOG_LEVEL` raises `ValueError` before anything changes. The root
+    logger's handlers are replaced by one that writes to `sys.stdout`. It also writes
     an uncaught exception, a thread's uncaught exception, a Python warning, an unraisable exception
     and every failure asyncio reports (an exception nobody retrieved, in a callback or on a
     transport) as record lines; a host's own `loop.set_exception_handler` still wins over the last.

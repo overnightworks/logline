@@ -6,6 +6,7 @@ import gc
 import sys
 import threading
 import warnings
+import weakref
 
 import uvicorn
 from starlette.types import Receive, Scope, Send
@@ -50,6 +51,18 @@ class Leaky:
         raise_the_failure()
 
 
+class _Held:
+    """An object a weak reference or a finalizer watches."""
+
+
+def _raise_in_a_weakref_callback() -> None:
+    held = _Held()
+    # The reference has to outlive the object for Python to call it back.
+    reference = weakref.ref(held, lambda _: raise_the_failure())
+    del held
+    assert reference() is None
+
+
 async def forget_a_failing_task() -> None:
     asyncio.get_running_loop().create_task(fail_a_task())
     await asyncio.sleep(0)
@@ -70,6 +83,11 @@ if __name__ == "__main__":
             asyncio.run(forget_a_failing_task())
         case "unraisable":
             Leaky()
+        case "weakref_callback":
+            _raise_in_a_weakref_callback()
+        case "finalizer":
+            # Nothing holds the object, so its finalizer runs as it is collected, at once.
+            weakref.finalize(_Held(), raise_the_failure)
         case "unraisable_in_exit_handler":
             atexit.register(Leaky)
         case "unraisable_at_teardown":

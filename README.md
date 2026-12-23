@@ -3,10 +3,9 @@
 The fleet's shared Python logger. Every app and service that calls it writes the same JSON record to
 stdout, one request line per HTTP request, and carries W3C trace context across calls. It builds on
 [structlog](https://www.structlog.org/) and [opentelemetry-api](https://opentelemetry.io/docs/languages/python/);
-it imports no web framework. The reader is the developer who wires a host in: what a request's and a
-WebSocket session's lines carry, which server, startup and shutdown lines are written, which trace the
-process carries and what a host does for them is the [host contract](docs/host-contract.md), and what a line
-must look like is the [logging standard](docs/logging-standard.md).
+it imports no web framework. The reader is the developer who wires a host in: what logline writes and reads in a
+process, which trace it carries and what a host does for it is the [host contract](docs/host-contract.md), and
+what a line must look like is the [logging standard](docs/logging-standard.md).
 
 Distribution `overnightworks-logline`, import package `logline`.
 
@@ -90,108 +89,6 @@ if __name__ == "__main__":
 Which trace an outgoing call and a thread pool's work carry is the
 [host contract](docs/host-contract.md#outgoing-calls).
 
-## Settings
-
-| Variable | Effect |
-|---|---|
-| `LOG_LEVEL` | the root level: `debug`, `info`, `warning`, `error` or `critical`, case-insensitive; `info` when unset. Anything else, an empty value included, makes `configure` raise `ValueError` |
-| `SERVICE_VERSION` | the `version` of every line; unset or empty makes it `null` |
-| `OTEL_PROPAGATORS` | read by OpenTelemetry; unset or empty lets `configure` set the global propagator to W3C trace context, anything else leaves it as OpenTelemetry built it; `none` also stops the trace headers on outgoing requests ([Trace context](docs/host-contract.md#trace-context)) |
-
-## The host's duties
-
-logline shows what the app logs; the app keeps its logs meaningful and safe:
-
-- An exception message is logged as written. A secret in a message, or in a field the app logs, is the app's
-  defect: it raises and logs ids, never tokens or contents.
-- No `logging.config.dictConfig` after `configure`: it replaces the handlers `configure` installed.
-- uvicorn runs with `log_config=None` ([Starting uvicorn](docs/host-contract.md#starting-uvicorn)).
-- `configure` is the first call of the process; a crash before it stays Python's text on stderr.
-- A host's own `loop.set_exception_handler` wins over logline's coding. A host handler that falls back to
-  `loop.default_exception_handler` gets the coded line.
-- Close what holds a resource before the process ends: an exception raised in a cleanup while the interpreter
-  shuts down stays Python's text on stderr ([Crashes and warnings](#crashes-and-warnings)).
-- A `multiprocessing` child catches and logs its own failure.
-
-`logline.check` judges some of them in a host's source
-([What a machine checks](docs/logging-standard.md#what-a-machine-checks)).
-
-## Never logged
-
-What no line may carry is the logging standard's
-[content rule](docs/logging-standard.md#never-logged). At `LOG_LEVEL=debug`, DEBUG records of other
-libraries pass as those libraries write them, and some of those write paths, query strings, header values or
-frames; logline neither masks nor caps them. `configure` also does the following at every `LOG_LEVEL`; a cap only
-raises the floor, so a stricter `LOG_LEVEL` silences the capped logger too:
-
-- renders exceptions as text, never as a dict with local variables;
-- sets `sys.excepthook`, `threading.excepthook`, `warnings.showwarning` and `sys.unraisablehook`, so that the process's
-  death, a thread's death, a Python warning and an exception raised in an object's cleanup are one line each on stdout
-  (`process.crashed` and `thread.crashed` on `logline.crash`, `python_warning.raised` on `py.warnings`,
-  `object_cleanup.failed` on `logline.crash`), where Python would print plain text on stderr;
-- wraps asyncio's default exception handler and filters the logger `asyncio`, so that a failure asyncio reports is a
-  coded line and no text of asyncio's, which carries the exception's message, an object's repr and source paths;
-  `logline.testing.configured` restores the four hooks and the asyncio handling;
-- sets the `httpx`, `httpx2`, `httpcore` and `httpcore2` loggers to WARNING, because their INFO lines carry the full URL
-  with its query; the callee's request line with the same `trace_id` covers the call;
-- sets the `mcp` tree to WARNING, because `mcp.client.streamable_http` logs the session id, which works like a bearer
-  token, and a new INFO line must not leak;
-- sets the `botocore` tree to WARNING, because `botocore.credentials` logs the absolute path of the credentials file at INFO;
-- sets the `urllib3` tree to ERROR, because it writes a request's path with its query, and an origin's header text, at
-  WARNING and both URLs of a redirect at INFO; it writes nothing at ERROR, so a retry that then succeeds leaves no line,
-  and a request that fails still raises in the app;
-- sets `sqlalchemy.dialects.postgresql` to WARNING, because it logs the text of a server notice;
-- sets `piper` and `piper_tts` (the name of its loggers since Piper 1.9.0) to ERROR, because it writes spoken text and phonemes at DEBUG and WARNING;
-- sets `opentelemetry.trace.span` to ERROR, because it logs a malformed member of an incoming `tracestate` header at WARNING;
-- drops uvicorn's WebSocket connection lines, which carry the raw path with its query;
-- drops records below INFO on `uvicorn.error`, because websockets writes the request path, every
-  header and every frame there at DEBUG.
-
-## Fleet standard: logging through logline
-
-logline owns the fleet standard for where every covered server, app and library logs, how, and what a line
-says: [docs/logging-standard.md](docs/logging-standard.md). What `logline.check` judges in a host's source, and
-what it does not see, is its [What a machine checks](docs/logging-standard.md#what-a-machine-checks).
-
-## Crashes and warnings
-
-`configure` replaces Python's plain-text stderr output of four failures, and asyncio's free-text records, with one
-coded line each on stdout, so a host installs no hook of its own. These events and their `error_type` values are public: renaming one is a breaking change.
-A dying process exits with status 1 as before. Every `.failed` line carries the traceback in `exception` and the
-exception class in `error_type`, and none carries a message text, an object's repr or a path outside the traceback.
-
-| Event | Logger | Level | When | `error_type` |
-| --- | --- | --- | --- | --- |
-| `process.crashed` | `logline.crash` | critical | the process ends on an uncaught exception, with the traceback in `exception` | the exception class |
-| `thread.crashed` | `logline.crash` | critical | a thread ends on an uncaught exception other than `SystemExit`, with the traceback in `exception` | the exception class |
-| `python_warning.raised` | `py.warnings` | warning | Python issues a warning; its message text is written nowhere | the warning category |
-| `object_cleanup.failed` | `logline.crash` | error | an exception is raised in `__del__`, a weakref callback or a finalizer, where nothing can catch it; no message and no repr of the object | the exception class |
-| `asyncio_task.failed` | `asyncio` | error | a task or future whose exception nobody retrieved, a task that raised during `asyncio.run()` shutdown, a shielded future's exception, a task group's task that errored out after its parent completed, or an `asyncio.start_server` `client_connected_cb` that raised | the exception class |
-| `asyncio_callback.failed` | `asyncio` | error | any other asyncio record that carries an exception, such as an exception in a callback, a fatal transport error or an exception in the default exception handler | the exception class |
-| `asyncio.unknown_record` | `asyncio` | the record's own | every asyncio record from INFO up that carries no exception, such as a task destroyed while pending; no text and no traceback | none |
-
-asyncio's records below INFO pass as asyncio writes them. Each failure is its own line; repeats are not folded.
-
-The `asyncio` lines carry the `trace_id` of the task or callback that failed, where asyncio hands logline its
-context: a task started inside a request, whose exception nobody retrieves, writes its line with that
-request's `trace_id`, also when it is collected while another request runs. A plain future, a failure that names no
-task (a `client_connected_cb`), a record asyncio writes outside its exception handler and an `object_cleanup.failed`
-line carry `trace_id` `null`, never the trace that happens to be current.
-
-Named gaps, each with its owner:
-
-- An exception raised in a cleanup after logline's exit handler ran, such as a module global's `__del__` at
-  interpreter shutdown, stays Python's text on stderr: a Python-level hook is told of none there, and it would hide
-  the failure. The host closes what holds a resource before the process ends.
-- A crash in a `multiprocessing` child is printed by Python's own bootstrap, not through `sys.excepthook`, even
-  when the child called `configure`. The host catches and logs the child's failure.
-- A crash before `configure` runs stays Python's text; the host calls `configure` first.
-- Under an event loop that is not asyncio's own, such as uvloop, asyncio's handler is bypassed: every failure is an
-  `asyncio_callback.failed` line with `trace_id` `null`, named by the filter alone. A host that adopts uvloop
-  pulls the work to name its failures and carry their trace.
-- An end the process cannot see (an OOM kill, SIGKILL) writes no line. The platform owns it: today the pod's last
-  termination reason shows it, and one kill raises no alert.
-
 ## Testing a host
 
 `logline.testing` provides helpers for a host's in-process tests and imports no test framework:
@@ -199,7 +96,7 @@ Named gaps, each with its owner:
 - `captured(service, *, level=None)` runs a block configured for `service` and yields a thread-safe `LogStream` bound directly to logline's root handler (leaving `sys.stdout` untouched, so capture works cleanly inside fixtures and nested blocks, and lines written from any thread inside the block are captured). Pass `level` (a logging integer or level name such as `"debug"`) to override `LOG_LEVEL` for the block. On exit it restores everything `configured` restores. One `configured` or `captured` block is open at a time per process, apart from nested ones: overlapping blocks in two threads restore the logging out of order.
 - `LogStream` holds captured NDJSON output (and can also wrap existing text, e.g. `LogStream(result.stdout)`) with `.text()`, `.all(*, logger_prefix="")` (only the lines whose `logger` starts with the prefix), `.events(event, *further_events, logger=None)` (the lines of any of the named events, in the order written; `logger` restricts all of them), `.of_logger(logger)`, `.request_lines()`, `.wait_for(event, *, logger=None, count=1, timeout=5.0)`, `await .await_for(...)`, and `.assert_no_secret(secret, *, logger_prefix="")`. A `LogStream` is also a text sink, with `.write(text, /)` and `.flush()`: a host whose entry point calls `configure` itself captures that call's lines with `with configured("notes"), contextlib.redirect_stdout(logs): configure_logging()`, where `logs = LogStream()` and `configured` restores the logging afterwards. Check a secret through `assert_no_secret`, never `secret in logs.text()`: a line writes a non-ASCII character, a double quote, a backslash or a control character as a JSON escape, so the text does not contain such a secret, while `assert_no_secret` matches it as the line escapes it.
 - `parse_lines(text, *, strict=True)` parses NDJSON into `list[LogLine]` (`type LogLine = dict[str, object]`), skipping blank lines and raising `ValueError` on malformed or non-object lines; pass `strict=False` to ignore non-`{` lines in mixed subprocess output. `LogStream(text, strict=False)` takes the same keyword for all its queries, so `LogStream(result.stdout, strict=False).events("app.started")` selects events from mixed output.
-- `configured(service)` calls `configure(service)` writing to `sys.stdout`, and on exit restores the process's logging as it was before: the handlers, filters, level and propagation of the root logger and of the uvicorn, `asyncio`, HTTP client, `logline.request` and capped library loggers (the list under [Never logged](#never-logged)), structlog's configuration and the stdlib logger class its factory installs, the process's and the threads' exception hooks, the unraisable-exception hook and the warning display, OpenTelemetry's global propagator, whether outgoing requests and thread pool work items carry the trace and whether asyncio's failures are coded. Inside the block a covered client's request, and a work item of a thread pool, carries the current trace ([Outgoing calls](docs/host-contract.md#outgoing-calls)), so a test that asserts a request's exact headers sees it. After the block requests and work items carry the trace only if they did before it; the carriers stay on the HTTP clients' methods and on `ThreadPoolExecutor.submit`, which `configured` never reassigns, so a wrapper the host or a library put on one survives.
+- `configured(service)` calls `configure(service)` writing to `sys.stdout`, and on exit restores the process's logging as it was before: the handlers, filters, level and propagation of the root logger and of the uvicorn, `asyncio`, HTTP client, `logline.request` and capped library loggers ([What `configure` caps and drops](docs/host-contract.md#what-configure-caps-and-drops)), structlog's configuration and the stdlib logger class its factory installs, the process's and the threads' exception hooks, the unraisable-exception hook and the warning display, OpenTelemetry's global propagator, whether outgoing requests and thread pool work items carry the trace and whether asyncio's failures are coded. Inside the block a covered client's request, and a work item of a thread pool, carries the current trace ([Outgoing calls](docs/host-contract.md#outgoing-calls)), so a test that asserts a request's exact headers sees it. After the block requests and work items carry the trace only if they did before it; the carriers stay on the HTTP clients' methods and on `ThreadPoolExecutor.submit`, which `configured` never reassigns, so a wrapper the host or a library put on one survives.
 
 ```python
 from fastapi import FastAPI

@@ -1,7 +1,8 @@
 # Host contract
 
 For the developer who wires a process: what logline writes for a request, a WebSocket session, uvicorn and the
-app's startup and shutdown, which trace the process carries, and what a host must do for it. What a line must look like, and what a field means, is the
+app's startup and shutdown, which trace the process carries, what `configure` reads, caps and writes when
+something fails, and what a host must do for it. What a line must look like, and what a field means, is the
 [logging standard](logging-standard.md). A list item that opens with an ID is a rule logline's tests prove. A
 **Host duty:** has no such test: the covered repositories carry it out and a scheduled audit judges it. A
 sentence with neither explains.
@@ -413,9 +414,9 @@ Known gap: `tracestate` is not carried in a message.
 
 Decided by the head.
 
-- **Host duty:** call `configure` first, then give `uvicorn.run` or `uvicorn.Config` `log_config=None` and no
-  `log_level`; under the uvicorn command line, call `configure` where the app module is imported or in the app
-  factory.
+- **Host duty:** give `uvicorn.run` or `uvicorn.Config` `log_config=None` and no `log_level`, after
+  [`configure`](#the-hosts-duties); under the uvicorn command line, call `configure` where the app module is
+  imported or in the app factory.
 
 `logline.check` judges the two options in the host's source
 ([JUDGE-8 to JUDGE-10](logging-standard.md#the-checks-rules)). SERVER-2 to SERVER-5 are about a server started
@@ -435,7 +436,7 @@ this way.
   | `app_lifespan.unsupported` | info | under `lifespan="auto"`, an exception leaves the app's `lifespan` scope and it answered no `failed`, after a completed startup too | none | none |
   | `asgi_app.failed` | error | the app raises in an HTTP request or a WebSocket, with the traceback in `exception` | none | `error_type`: the exception class |
   | `websocket_upgrade.refused` | info | websockets refuses an upgrade outside a session the middleware owns: a malformed one, a denial or a close before accept of an app without the middleware, or one under `ws="websockets"` | none | `status`: the HTTP status |
-  | `server_process.started`, `server_process.finished` | info | the server process starts and ends | none | none |
+  | `server_process.started`, `server_process.finished` | info | the server process starts; `finished` follows only a normal stop, not `server_bind.failed` or a failed app startup (`app_startup.failed` behind the middleware) | none | none |
   | `server_process.limit_reached` | info | the server hit its request limit and stops | none | none |
   | `server_listen.started` | info | the server listens on the address, Unix socket or descriptor its config names | none | none |
   | `server_shutdown.started` | info | the server begins to stop | none | none |
@@ -456,8 +457,12 @@ an unanswered upgrade and on the lifespan's phases: the session line, a refusal 
 WebSocket has nothing to report. A template a newer uvicorn adds is `uvicorn.unknown_record` until a release
 names it.
 
-Known gap: under `ws="websockets"`, websockets writes its refusal from another task, so a denial or a close
-before accept writes `websocket_upgrade.refused` beside its session line.
+Known gaps:
+
+- Under `ws="websockets"`, websockets writes its refusal from another task, so a denial or a close before
+  accept writes `websocket_upgrade.refused` beside its session line.
+- Under `ws="wsproto"`, a malformed upgrade, and a denial or close before accept by an app without the
+  middleware, write no line.
 
 ## The app's startup and shutdown lines
 
@@ -486,3 +491,115 @@ them. Their names are public: renaming one is a breaking change.
   written.
 
 Starlette and FastAPI send `failed` while they handle the exception, so their lines carry the traceback.
+
+## Settings
+
+Decided by the head.
+
+- CONFIGURE-1: `LOG_LEVEL` sets the root level: `debug`, `info`, `warning`, `error` or `critical`, in any letter
+  case; unset, it is `info`.
+- CONFIGURE-2: Any other `LOG_LEVEL`, an empty one included, makes `configure` raise `ValueError` before it
+  changes the process's logging.
+- CONFIGURE-3: `configure` replaces the root logger's handlers with one that writes to `sys.stdout`.
+
+`SERVICE_VERSION` is the [record](logging-standard.md#the-record)'s `version`; `OTEL_PROPAGATORS` is under
+[The global propagator](#the-global-propagator).
+
+### The host's duties
+
+- **Host duty:** call `configure` as the first call of the process.
+- **Host duty:** set up no logging of your own: a later `logging.config.dictConfig` can replace the handler
+  `configure` installed and disable loggers, and your own `sys.excepthook` takes the crash line's place.
+  `logline.check` reports such a setup ([JUDGE-6](logging-standard.md#the-checks-rules)).
+
+## Never logged
+
+Ruled by the operator.
+
+The operator ruled CONFIGURE-4 and the Host duty below; no other sentence of this section is ruled.
+
+What no line may carry is the logging standard's [content rule](logging-standard.md#never-logged); logline
+shows what the app logs.
+
+- CONFIGURE-4: At `LOG_LEVEL=debug`, another library's DEBUG message is written unmasked, unless CONFIGURE-5
+  caps its logger or CONFIGURE-6 drops it.
+- **Host duty:** keep your logs meaningful and safe: raise with ids, since a secret in an exception's message
+  ([RECORD-6](logging-standard.md#the-record)) is your app's defect.
+
+Some libraries write paths, query strings, header values or frames at DEBUG.
+
+### What `configure` caps and drops
+
+Decided by the head.
+
+- CONFIGURE-5: `configure` caps each logger tree of this table at its level; the cap only raises the floor, so
+  a stricter `LOG_LEVEL` silences that tree too.
+
+  | Logger tree | Level | What it would write |
+  | --- | --- | --- |
+  | `httpx`, `httpx2`, `httpcore`, `httpcore2` | WARNING | at INFO, the full URL with its query; the callee's request line with the same `trace_id` covers the call |
+  | `mcp` | WARNING | the session id, which works like a bearer token (`mcp.client.streamable_http`); the whole tree, so a new INFO line cannot leak |
+  | `botocore` | WARNING | at INFO, the absolute path of the credentials file (`botocore.credentials`) |
+  | `urllib3` | ERROR | a request's path with its query and an origin's header text at WARNING, both URLs of a redirect at INFO; it writes nothing at ERROR, so a retry that then succeeds leaves no line, and a failed request still raises in the app |
+  | `sqlalchemy.dialects.postgresql` | WARNING | the text of a server notice |
+  | `piper`, `piper_tts` | ERROR | spoken text and phonemes, at DEBUG and WARNING; `piper_tts` names its loggers since Piper 1.9.0 |
+  | `opentelemetry.trace.span` | ERROR | at WARNING, a malformed member of an incoming `tracestate` header |
+
+- CONFIGURE-6: On `uvicorn.error`, `configure` drops uvicorn's `"WebSocket %s"` lines, which carry the raw path
+  with its query, and every record below INFO, where websockets writes paths, headers and frames.
+
+## Crashes and warnings
+
+Ruled by the operator.
+
+The operator ruled, in CRASH-1, the rows `object_cleanup.failed`, `asyncio_task.failed`,
+`asyncio_callback.failed` and `asyncio.unknown_record`; in CRASH-2, what it says of their `.failed` lines; and
+that renaming one of these four events is a breaking change. No other sentence of this section is ruled.
+
+- CRASH-1: Once `configure` ran, each failure of this table writes its row's line on stdout and no text on
+  stderr, unless `LOG_LEVEL` is above its level; the `asyncio` rows hold for asyncio's own loop and yield to
+  CRASH-6.
+
+  | Event | Logger | Level | When | `error_type` |
+  | --- | --- | --- | --- | --- |
+  | `process.crashed` | `logline.crash` | critical | the process ends on an uncaught exception; its exit status stays Python's | the exception class |
+  | `thread.crashed` | `logline.crash` | critical | a `threading.Thread` ends on an uncaught exception other than `SystemExit` | the exception class |
+  | `python_warning.raised` | `py.warnings` | warning | Python shows a warning that names no stream; its message text and source location are written nowhere | the warning category |
+  | `object_cleanup.failed` | `logline.crash` | error | Python cannot raise an exception, such as one in `__del__`, a weakref callback or a `weakref.finalize` run as its object is collected | the exception class |
+  | `asyncio_task.failed` | `asyncio` | error | a task or future whose exception nobody retrieved, a task that raised during `asyncio.run()` shutdown, a shielded future's exception, a task group's task that errored out after its parent completed, or an `asyncio.start_server` `client_connected_cb` that raised | the exception class |
+  | `asyncio_callback.failed` | `asyncio` | error | any other asyncio record from INFO up that carries an exception, such as one in a callback, a fatal transport error or a host's exception handler that raised | the exception class |
+  | `asyncio.unknown_record` | `asyncio` | the record's own | an asyncio record from INFO up that carries no exception, such as a task destroyed while pending; no text and no traceback | none |
+
+- CRASH-2: Each `.crashed` and `.failed` line of CRASH-1 carries the traceback in `exception` and the class in
+  `error_type`, and no message, object repr or path outside the traceback.
+
+These event names and their `error_type` values are public: renaming one is a breaking change.
+
+### Traces, records below INFO, a host's handler and known gaps
+
+Decided by the head.
+
+- CRASH-3: An `asyncio` line carries the `trace_id` of the failed task or callback, where asyncio hands logline
+  its context.
+- CRASH-4: A plain future, a `client_connected_cb`, a record asyncio writes outside its exception handler and
+  an `object_cleanup.failed` line have `trace_id` `null`, never the current trace.
+- CRASH-5: An `asyncio` record below INFO passes as asyncio writes it.
+- CRASH-6: A host's `loop.set_exception_handler` wins: logline writes no line for what it takes, and a handler
+  that calls `loop.default_exception_handler` gets the coded line.
+
+Known gaps:
+
+- Two cleanups at interpreter exit are not named: a `weakref.finalize` that raises then writes `process.crashed`,
+  though the process ends normally, and an exception raised after logline's exit handler ran, such as in a
+  module global's `__del__`, stays Python's text on stderr, because a Python-level hook is told of none there.
+  - **Host duty:** close what holds a resource before the process ends.
+- A crash in a `multiprocessing` child is printed by Python's own bootstrap, not through `sys.excepthook`,
+  even when the child called `configure`.
+  - **Host duty:** a `multiprocessing` child catches and logs its own failure.
+- A crash before `configure` runs stays Python's text; the first of
+  [The host's duties](#the-hosts-duties) owns it.
+- Under an event loop that is not asyncio's own, such as uvloop, asyncio's handler is bypassed: a failure that
+  carries an exception is `asyncio_callback.failed`, one without is `asyncio.unknown_record`, both with
+  `trace_id` `null`. A host that adopts uvloop pulls the work to name its failures and carry their trace.
+- An end the process cannot see (an OOM kill, SIGKILL) writes no line. The platform owns it: today the pod's
+  last termination reason shows it, and one kill raises no alert.

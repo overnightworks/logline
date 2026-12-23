@@ -276,6 +276,9 @@ def test_a_uvicorn_failure_logs_one_literal_event_with_its_code(
     )
     assert line["level"] == level
     assert expected.items() <= line.items()
+    assert bool(logs.events("server_process.finished")) is (
+        expected["event"] != "server_bind.failed"
+    )
     assert line.keys() <= {*BASE_KEYS, "reason", "error_type", "exception"}
     assert ("exception" in line) == has_traceback
     if has_traceback:
@@ -494,13 +497,17 @@ def test_a_record_without_exc_info_and_with_odd_args_passes_the_filter(
 def test_a_websocket_under_the_debug_level_never_enables_uvicorn_debug_records(
     captured_logs: CapturedLogs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """CONFIGURE-6."""
     monkeypatch.setenv("LOG_LEVEL", "debug")
     configure("uvicorn-service")
 
     send_a_malformed_websocket_upgrade("websockets-sansio")
+    logging.getLogger(UVICORN_ERROR_LOGGER).debug("> Cookie: session=header-part")
 
+    logs = captured_logs()
+    assert not logs.events("uvicorn.unknown_record")
     assert not logging.getLogger(UVICORN_ERROR_LOGGER).isEnabledFor(logging.DEBUG)
-    (line,) = captured_logs().events(_REFUSED, logger=UVICORN_ERROR_LOGGER)
+    (line,) = logs.events(_REFUSED, logger=UVICORN_ERROR_LOGGER)
     assert line["level"] == "info"
 
 

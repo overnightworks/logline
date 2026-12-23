@@ -123,13 +123,15 @@ def _events(logs: LogStream, logger: str) -> list[object]:
 def test_a_failed_lifespan_phase_is_one_error_line_with_its_traceback(
     captured_logs: CapturedLogs, app: App, events: list[str]
 ) -> None:
-    """SERVER-6."""
+    """SERVER-2, SERVER-6."""
     configure("lifespan-service")
 
     _serve_lifespan(app, "on")
 
     logs = captured_logs()
     assert _events(logs, LIFESPAN_LOGGER_NAME) == events
+    finished = "server_process.finished" in _events(logs, UVICORN_ERROR_LOGGER)
+    assert finished is ("app_startup.failed" not in events)
     failed = logs.of_logger(LIFESPAN_LOGGER_NAME)[-1]
     assert failed["level"] == "error"
     assert failed["error_type"] == "RuntimeError"

@@ -81,12 +81,25 @@ async def _fail_a_client_connected_callback() -> None:
     await server.wait_closed()
 
 
+async def _fail_a_client_connected_callback_inside_a_request() -> None:
+    with inside_a_request():
+        await _fail_a_client_connected_callback()
+
+
 async def _fail_a_callback() -> None:
     def callback(_argument: str) -> None:
         raise_the_failure()
 
     asyncio.get_running_loop().call_soon(callback, _ARGUMENT_TEXT)
     await asyncio.sleep(0)
+
+
+async def _fail_a_callback_under_a_host_handler_that_raises() -> None:
+    def handler(_loop: asyncio.AbstractEventLoop, _context: Context) -> None:
+        raise RuntimeError(SECRET)
+
+    asyncio.get_running_loop().set_exception_handler(handler)
+    await _fail_a_callback()
 
 
 def _report(
@@ -158,8 +171,18 @@ def _start_a_task_waiting_for_a_future(loop: asyncio.AbstractEventLoop) -> None:
         pytest.param(
             _fail_a_client_connected_callback, _TASK_FAILED, id="client_connected_cb raises"
         ),
+        pytest.param(
+            _fail_a_client_connected_callback_inside_a_request,
+            _TASK_FAILED,
+            id="client_connected_cb raises while a trace is current",
+        ),
         pytest.param(_report(_task_group_context), _TASK_FAILED, id="task group task errored out"),
         pytest.param(_fail_a_callback, _CALLBACK_FAILED, id="callback raises"),
+        pytest.param(
+            _fail_a_callback_under_a_host_handler_that_raises,
+            _CALLBACK_FAILED,
+            id="host exception handler raises",
+        ),
         pytest.param(_report(_transport_context), _CALLBACK_FAILED, id="fatal transport error"),
         pytest.param(
             _report(_future_with_another_message_context),
@@ -173,6 +196,7 @@ def test_a_failure_asyncio_reports_writes_one_coded_error_line_without_its_text(
     main: Callable[[], Coroutine[object, object, None]],
     event: str,
 ) -> None:
+    """CRASH-1, CRASH-2, CRASH-4."""
     with configured("asyncio-failures"):
         asyncio.run(main())
 
@@ -183,6 +207,20 @@ def test_a_failure_asyncio_reports_writes_one_coded_error_line_without_its_text(
     assert SECRET in str(line["exception"])
     assert SECRET not in str(outside_the_traceback(line))
     assert (line["trace_id"], captured.err) == (None, "")
+
+
+def test_each_failure_writes_its_own_line(captured_logs: CapturedLogs) -> None:
+    """CRASH-1."""
+
+    async def fail_twice() -> None:
+        await _fail_a_callback()
+        await _fail_a_callback()
+
+    with configured("asyncio-repeated"):
+        asyncio.run(fail_twice())
+
+    lines = captured_logs().of_logger(_ASYNCIO_LOGGER)
+    assert [line["event"] for line in lines] == [_CALLBACK_FAILED, _CALLBACK_FAILED]
 
 
 def test_a_failed_callback_line_carries_none_of_the_callbacks_arguments(
@@ -197,6 +235,7 @@ def test_a_failed_callback_line_carries_none_of_the_callbacks_arguments(
 def test_a_task_destroyed_while_pending_writes_an_unknown_record_without_exception(
     captured_logs: CapturedLogs,
 ) -> None:
+    """CRASH-1."""
     with configured("asyncio-destroyed"):
         asyncio.run(_forget_a_stuck_task())
 
@@ -209,6 +248,7 @@ def test_a_task_destroyed_while_pending_writes_an_unknown_record_without_excepti
 def test_a_record_asyncio_writes_without_an_exception_is_named_at_its_own_level(
     captured_logs: CapturedLogs, level: int
 ) -> None:
+    """CRASH-1."""
     with configured("asyncio-unknown"):
         logging.getLogger(_ASYNCIO_LOGGER).log(
             level, "Executing %s took %.3f seconds", _ARGUMENT_TEXT, 1
@@ -222,6 +262,7 @@ def test_a_record_asyncio_writes_without_an_exception_is_named_at_its_own_level(
 def test_a_record_asyncio_writes_without_an_exception_inside_a_trace_carries_no_trace(
     captured_logs: CapturedLogs,
 ) -> None:
+    """CRASH-4."""
     with configured("asyncio-unknown-in-trace"), inside_a_request():
         logging.getLogger(_ASYNCIO_LOGGER).warning("Executing %s took too long", _ARGUMENT_TEXT)
 
@@ -232,6 +273,7 @@ def test_a_record_asyncio_writes_without_an_exception_inside_a_trace_carries_no_
 def test_a_record_asyncio_writes_with_an_exception_outside_its_handler_is_a_callback_failure(
     captured_logs: CapturedLogs,
 ) -> None:
+    """CRASH-1, CRASH-2, CRASH-4."""
     with configured("asyncio-direct"), inside_a_request():
         try:
             raise RuntimeError(SECRET)
@@ -251,6 +293,7 @@ def test_a_record_asyncio_writes_with_an_exception_outside_its_handler_is_a_call
 def test_a_record_below_info_passes_as_asyncio_wrote_it(
     captured_logs: CapturedLogs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """CRASH-5."""
     monkeypatch.setenv("LOG_LEVEL", "debug")
 
     with configured("asyncio-debug"):
@@ -263,6 +306,7 @@ def test_a_record_below_info_passes_as_asyncio_wrote_it(
 def test_a_host_exception_handler_wins_over_the_coded_line(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """CRASH-6."""
     handled: list[BaseException] = []
 
     async def main() -> None:
@@ -279,6 +323,8 @@ def test_a_host_exception_handler_wins_over_the_coded_line(
 def test_a_host_handler_that_falls_back_writes_the_coded_line_with_the_tasks_trace(
     captured_logs: CapturedLogs,
 ) -> None:
+    """CRASH-3, CRASH-6."""
+
     async def main() -> None:
         loop = asyncio.get_running_loop()
         loop.set_exception_handler(lambda loop, context: loop.default_exception_handler(context))
@@ -297,6 +343,8 @@ def test_a_host_handler_that_falls_back_writes_the_coded_line_with_the_tasks_tra
 def test_a_failed_task_reported_by_itself_inside_its_own_context_carries_its_trace(
     captured_logs: CapturedLogs,
 ) -> None:
+    """CRASH-3."""
+
     async def report_from_inside_the_task() -> None:
         task = asyncio.current_task()
         asyncio.get_running_loop().call_exception_handler(
@@ -420,6 +468,7 @@ def _lines_after_requests(
 def test_a_failure_carries_the_trace_of_the_request_that_started_it_not_the_current_one(
     captured_logs: CapturedLogs, path: str, event: str, trace_id: str | None
 ) -> None:
+    """CRASH-3, CRASH-4."""
     lines = _lines_after_requests(
         captured_logs, [(path, INCOMING_TRACEPARENT), ("/collect", A_CALLERS_TRACEPARENT)]
     )

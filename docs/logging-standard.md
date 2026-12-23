@@ -58,12 +58,14 @@ Decided by the head.
 
 - RECORD-7: At the default level and above, no line logline writes carries credentials, tokens, cookies, header
   values, contents (bodies, messages, prompts, transcripts, audio) or raw paths and query strings.
-- **Host duty:** at the default level and above, add none of those through a field: log ids and the `trace_id`.
+- **Host duty:** at the default level and above, add none of those through a field, and a secret, a token or
+  contents at no level: log ids and the `trace_id`.
 - RECORD-8: The record drops every field on the deny list, `denied_field_names` and `denied_field_suffixes` in
   `src/logline/standard.json`.
 
-What `LOG_LEVEL=debug` lets through, and what `configure` caps, is the README's
-[Never logged](../README.md#never-logged).
+RECORD-7 leaves an exception's text alone: `exception` holds it as raised (RECORD-6), `process.crashed`
+included, so a path in urllib3's `MaxRetryError` stands there. What `LOG_LEVEL=debug` lets through, and what
+`configure` caps, is the host contract's [Never logged](host-contract.md#never-logged).
 
 ## Where to log
 
@@ -114,7 +116,8 @@ Decided by the head.
 - JUDGE-2: `event_not_literal`: the event of a logging call or of `StepTimer(...)` stands for no string literal,
   as a formatted text or a name the check cannot resolve does.
 - JUDGE-3: `event_name_shape`: the event of a logging call or of `StepTimer(...)` stands for a literal that does
-  not match `event_name_pattern` in `standard.json`.
+  not match `event_name_pattern` in `standard.json`, the form `<noun>.<verb_past>` of
+  [EVENT-1](#event-names).
 - JUDGE-4: `message_args`: a standard-library logging call passes positional arguments after the event.
 - JUDGE-5: `denied_field`: a denied field is a keyword of a structlog call, `.bind(...)` on a logger,
   `bind_contextvars(...)`, `StepTimer(...)` or `step.add(...)`, or a literal key of an `extra=` dict.

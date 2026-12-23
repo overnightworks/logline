@@ -1,3 +1,4 @@
+import io
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -215,13 +216,19 @@ def test_a_structlog_field_named_color_message_stays(captured_logs: CapturedLogs
     assert line["color_message"] == "teal"
 
 
-def test_a_second_configure_does_not_duplicate_lines(captured_logs: CapturedLogs) -> None:
+def test_configure_leaves_the_root_logger_one_handler_that_writes_to_stdout(
+    captured_logs: CapturedLogs,
+) -> None:
+    """CONFIGURE-3."""
+    of_the_host = io.StringIO()
+    logging.getLogger().addHandler(logging.StreamHandler(of_the_host))
     configure("twice")
     configure("twice")
 
     logging.getLogger("some_library").warning("once")
 
-    assert len(captured_logs().all()) == 1
+    assert [line["event"] for line in captured_logs().all()] == ["once"]
+    assert of_the_host.getvalue() == ""
 
 
 @pytest.mark.parametrize(

@@ -1,5 +1,8 @@
 import logging
+import re
 from collections.abc import Callable
+from itertools import dropwhile, takewhile
+from pathlib import Path
 
 from logline.configuration import CAPPED_LOGGER_LEVELS, LoggerState
 from logline.request import REQUEST_LOGGER_NAME, WEBSOCKET_EVENT
@@ -52,7 +55,22 @@ def _settings(state: LoggerState) -> tuple[int, bool, tuple[object, ...], tuple[
 CAPPED_LOGGER_NAMES = list(CAPPED_LOGGER_LEVELS)
 
 
+_HOST_CONTRACT = Path(__file__).parents[2] / "docs" / "host-contract.md"
+
+
+def documented_caps() -> dict[str, int]:
+    """Each logger tree of the host contract's table of caps (CONFIGURE-5), with its level."""
+    rule = _HOST_CONTRACT.read_text(encoding="utf-8").split("- CONFIGURE-5:", 1)[1]
+    from_table = dropwhile(lambda line: not line.startswith("  |"), rule.splitlines())
+    rows = list(takewhile(lambda line: line.startswith("  |"), from_table))[2:]
+    levels = logging.getLevelNamesMapping()
+    return {
+        tree: levels[cells[2].strip()]
+        for cells in (row.split("|") for row in rows)
+        for tree in re.findall(r"`([\w.]+)`", cells[1])
+    }
+
+
 def cap_of(logger_name: str) -> int:
-    """The level a test expects `logger_name` capped at: WARNING, ERROR for those named below."""
-    at_error = {"urllib3", "piper", "piper_tts", "opentelemetry.trace.span"}
-    return logging.ERROR if logger_name in at_error else logging.WARNING
+    """The level the host contract states `logger_name` is capped at."""
+    return documented_caps()[logger_name]
