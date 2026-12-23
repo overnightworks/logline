@@ -1,3 +1,4 @@
+import asyncio
 import importlib
 import io
 import subprocess
@@ -10,7 +11,12 @@ import pytest
 
 from logline.standard import BASE_KEYS, OWN_SETUP_ASSIGNMENTS
 from logline.testing import LogStream, captured, configured
-from tests.support.failing_process import SECRET, Leaky, raise_the_failure
+from tests.support.failing_process import (
+    SECRET,
+    Leaky,
+    forget_a_failing_task,
+    raise_the_failure,
+)
 from tests.support.loggers import CapturedLogs
 from tests.support.outgoing_clients import inside_a_request
 from tests.support.standard import outside_the_traceback
@@ -71,8 +77,16 @@ def test_a_failing_process_writes_one_record_line_on_stdout(
 @pytest.mark.parametrize(
     ("level", "events"),
     [
-        ("warning", ["thread.crashed", "python_warning.raised", "object_cleanup.failed"]),
-        ("error", ["thread.crashed", "object_cleanup.failed"]),
+        (
+            "warning",
+            [
+                "thread.crashed",
+                "python_warning.raised",
+                "object_cleanup.failed",
+                "asyncio_task.failed",
+            ],
+        ),
+        ("error", ["thread.crashed", "object_cleanup.failed", "asyncio_task.failed"]),
         ("critical", ["thread.crashed"]),
     ],
 )
@@ -84,6 +98,7 @@ def test_log_level_drops_the_failure_lines_below_it(level: str, events: list[str
         thread.join()
         warnings.warn(SECRET, UserWarning, stacklevel=1)
         Leaky()
+        asyncio.run(forget_a_failing_task())
 
     assert [line["event"] for line in logs.all()] == events
 
