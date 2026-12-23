@@ -198,9 +198,11 @@ lowest declared dependency versions.
 - **A server record that only repeats a line of the middleware is dropped.** So `lifespan`, `websocket` and
   `uvicorn_records` change together. For a refused upgrade, `websocket` marks the app's task and the filter
   asks it.
-- **A library's record is never recognised by its formatted text.** A uvicorn record is known by its template
-  and an asyncio failure by its context. Formatted messages carry hosts, ports, the app's text and object
-  reprs.
+- **uvicorn's records are never recognised by their formatted text.** A uvicorn record is known by its
+  template. An asyncio failure is known by its context, but its message still decides between
+  `asyncio_task.failed` and `asyncio_callback.failed`: an unretrieved or shielded future and a failed
+  `client_connected_cb` differ only by the message. Other formatted messages carry hosts, ports, the app's
+  text and object reprs.
 - **A patch is installed once and stays.** The client, thread pool and asyncio hooks sit behind an on or off
   state. Removing one would also remove a wrapper that a host or library put on top.
 - **Each module records the process state it changes.** `configuration` composes those records, so `testing`
@@ -231,8 +233,11 @@ Gaps a host can see stand in the host contract: [a route that logs `null`](host-
 Weak points to know before a change:
 
 - The hooks sit on methods of the standard library and third parties, and `uvicorn_records` matches uvicorn's
-  and websockets' message templates. An upgrade can change either. A new template logs as
-  `uvicorn.unknown_record` until logline names it.
+  and websockets' message templates, and `asyncio_records` matches the endings ` exception was never
+  retrieved` and ` exception in shielded future` and the text `Unhandled exception in client_connected_cb`.
+  An upgrade can change any of them. A new uvicorn template logs as `uvicorn.unknown_record` until logline
+  names it; a changed asyncio ending or text logs a future or client callback failure as
+  `asyncio_callback.failed`.
 - A step inside an async generator stays current between two `yield`s, which can give the consumer's later
   steps the wrong parent. `StepTimer`'s docstring says when.
 - A public client can choose its `trace_id`. Stripping `traceparent` at the edge is the platform's.
