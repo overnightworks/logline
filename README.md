@@ -137,6 +137,9 @@ raises the floor, so a stricter `LOG_LEVEL` silences the capped logger too:
 - sets the `mcp` tree to WARNING, because `mcp.client.streamable_http` logs the session id, which works like a bearer
   token, and a new INFO line must not leak;
 - sets the `botocore` tree to WARNING, because `botocore.credentials` logs the absolute path of the credentials file at INFO;
+- sets the `urllib3` tree to ERROR, because it writes a request's path with its query, and an origin's header text, at
+  WARNING and both URLs of a redirect at INFO; it writes nothing at ERROR, so a retry that then succeeds leaves no line,
+  and a request that fails still raises in the app;
 - sets `sqlalchemy.dialects.postgresql` to WARNING, because it logs the text of a server notice;
 - sets `piper` and `piper_tts` (the name of its loggers since Piper 1.9.0) to ERROR, because it writes spoken text and phonemes at DEBUG and WARNING;
 - sets `opentelemetry.trace.span` to ERROR, because it logs a malformed member of an incoming `tracestate` header at WARNING;

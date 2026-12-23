@@ -53,6 +53,6 @@ CAPPED_LOGGER_NAMES = list(CAPPED_LOGGER_LEVELS)
 
 
 def cap_of(logger_name: str) -> int:
-    """The level a test expects `logger_name` capped at: WARNING, ERROR for the three below."""
-    at_error = {"piper", "piper_tts", "opentelemetry.trace.span"}
+    """The level a test expects `logger_name` capped at: WARNING, ERROR for those named below."""
+    at_error = {"urllib3", "piper", "piper_tts", "opentelemetry.trace.span"}
     return logging.ERROR if logger_name in at_error else logging.WARNING
