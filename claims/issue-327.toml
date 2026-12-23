@@ -1,0 +1,8 @@
+claim_id = "b8976f9a21ac4f559da3724f9731588a"
+agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
+role = "builder"
+base = "5779b07dc7aa6342627c1bb66ed050de5f1f7bd3"
+branch = "claude/issue-327-the-architecture-fits-its-budget"
+scope = ["docs", "src/logline", "tests/test_standard.py"]
+opened_commit = "c1469c2e3fbf7369fce146b20c6f85bfaf756112"
+whole_reason = "One document moves with the links into it."
