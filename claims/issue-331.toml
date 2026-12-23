@@ -1,0 +1,7 @@
+claim_id = "d8a75214d1b94d20b6da7e6620138878"
+agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
+role = "builder"
+base = "eb0dfb6c4e4d3a88252be5dc2524f08a642bb142"
+branch = "claude/issue-331-the-vision-fits-its-budget"
+scope = ["docs/VISION.md"]
+opened_commit = "15f49a8af3f84661dd8e60fe4bd12d3a9f49f4ad"
