@@ -3,7 +3,7 @@
 The fleet's shared Python logger. Every app and service that calls it writes the same JSON record to
 stdout, one request line per HTTP request, and carries W3C trace context across calls. It builds on
 [structlog](https://www.structlog.org/) and [opentelemetry-api](https://opentelemetry.io/docs/languages/python/);
-it imports no web framework. The reader is the developer who wires a host in.
+it imports no web framework. This page is for the developer who wires a host in.
 
 Distribution `overnightworks-logline`, import package `logline`.
 
