@@ -1,8 +1,0 @@
-claim_id = "f35847ed7faa49308040e9ae0283a66c"
-agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
-role = "builder"
-base = "60ea6204f47da4f483eb06c9908125bb2a74c76b"
-branch = "claude/issue-324-the-host-contract-holds-configure"
-scope = ["AGENTS.md", "README.md", "docs", "src/logline", "tests"]
-opened_commit = "0348edd3214f6c58cabb1e19118c5f532552f371"
-whole_reason = "The sections move with the tests that cite their rules and the links into them."
