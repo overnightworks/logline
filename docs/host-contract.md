@@ -434,7 +434,7 @@ this way.
   | `websocket_frame.refused` | error | under `websockets-sansio`, a client's text frame is not UTF-8 | `invalid_utf8` | none |
   | `app_lifespan.unsupported` | info | under `lifespan="auto"`, the app raises on the `lifespan` scope before it answers | none | none |
   | `asgi_app.failed` | error | the app raises in an HTTP request or a WebSocket, with the traceback in `exception` | none | `error_type`: the exception class |
-  | `websocket_upgrade.refused` | info | websockets refuses an upgrade outside the app's task: a malformed one, or under `ws="websockets"` a denial or a close before accept | none | `status`: the HTTP status |
+  | `websocket_upgrade.refused` | info | websockets refuses an upgrade outside a session the middleware owns: a malformed one, a denial or a close before accept of an app without the middleware, or one under `ws="websockets"` | none | `status`: the HTTP status |
   | `server_process.started`, `server_process.finished` | info | the server process starts and ends | none | none |
   | `server_process.limit_reached` | info | the server hit its request limit and stops | none | none |
   | `server_listen.started` | info | the server listens on the address, Unix socket or descriptor its config names | none | none |
@@ -446,8 +446,8 @@ this way.
 - SERVER-3: A line made of a uvicorn or websockets record holds the base keys and its row's fields, with no
   message text, process id, host, port or path; only `asgi_app.failed` carries a traceback.
 - SERVER-4: `LOG_LEVEL` drops the `uvicorn.error` lines below its level: at `warning` no `info` line is written.
-- SERVER-5: Under `websockets-sansio` or `wsproto`, an upgrade that reaches the app writes no
-  `websocket_upgrade.refused` line: its [session line](#the-websocket-session-line) says how it ended.
+- SERVER-5: Behind the middleware, under `websockets-sansio` or `wsproto`, an upgrade that reaches the app
+  writes no `websocket_upgrade.refused` line: its [session line](#the-websocket-session-line) says how it ended.
 
 The event names and their `reason`, `status`, `task_count` and `error_type` values are public: renaming one is a
 breaking change. `configure` drops websockets' `connection open` and `connection closed` and uvicorn's lines on
