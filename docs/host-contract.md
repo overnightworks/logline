@@ -502,8 +502,8 @@ Decided by the head.
   changes the process's logging.
 - CONFIGURE-3: `configure` replaces the root logger's handlers with one that writes to `sys.stdout`.
 
-`SERVICE_VERSION` is the [record](logging-standard.md#the-record)'s `version`.
-[What `OTEL_PROPAGATORS` changes](#what-otel_propagators-changes) is the trace's.
+`SERVICE_VERSION` is the [record](logging-standard.md#the-record)'s `version`; `OTEL_PROPAGATORS` is under
+[The global propagator](#the-global-propagator).
 
 ### The host's duties
 
@@ -521,8 +521,8 @@ The operator ruled CONFIGURE-4 and the Host duty below; no other sentence of thi
 What no line may carry is the logging standard's [content rule](logging-standard.md#never-logged); logline
 shows what the app logs.
 
-- CONFIGURE-4: At `LOG_LEVEL=debug` logline masks nothing: another library's DEBUG message is written as it
-  stands, unless CONFIGURE-5 caps its logger or CONFIGURE-6 drops it.
+- CONFIGURE-4: At `LOG_LEVEL=debug`, another library's DEBUG message is written unmasked, unless CONFIGURE-5
+  caps its logger or CONFIGURE-6 drops it.
 - **Host duty:** keep your logs meaningful and safe: an exception's message is written as raised, so a secret
   in a message, or in a field you log, is your app's defect; raise and log ids, never tokens or contents.
 

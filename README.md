@@ -3,11 +3,9 @@
 The fleet's shared Python logger. Every app and service that calls it writes the same JSON record to
 stdout, one request line per HTTP request, and carries W3C trace context across calls. It builds on
 [structlog](https://www.structlog.org/) and [opentelemetry-api](https://opentelemetry.io/docs/languages/python/);
-it imports no web framework. The reader is the developer who wires a host in: what a request's and a
-WebSocket session's lines carry, which server, startup, shutdown and crash lines are written, which trace the
-process carries, what `configure` reads and caps and what a host does for them is the
-[host contract](docs/host-contract.md), and what a line must look like is the
-[logging standard](docs/logging-standard.md).
+it imports no web framework. The reader is the developer who wires a host in: what logline writes and reads in a
+process, which trace it carries and what a host does for it is the [host contract](docs/host-contract.md), and
+what a line must look like is the [logging standard](docs/logging-standard.md).
 
 Distribution `overnightworks-logline`, import package `logline`.
 
