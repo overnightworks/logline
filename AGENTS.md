@@ -4,7 +4,7 @@
 
 - `scripts/run_static_checks.sh`: every static check of CI's `checks` job, from any directory; it stops at the first failure.
 - `scripts/generate_standard_tables.py`: rewrites the logging standard's tables The record and Shared fields from `src/logline/standard.json`; run it after a change to that file (`--check` is a static check and writes nothing).
-- `uvx --from "git+https://github.com/overnightworks/quality@<sha>" quality check`, with the sha `.github/workflows/ci.yml` pins: the quality gate's local check.
+- `quality check`: the quality gate's local check, at the release `.github/workflows/ci.yml` pins; needs an installed quality that runs as the pinned release.
 - `uv run pytest <test module>`: a targeted run of the tests that prove a change; CI runs the suite.
 - `scripts/regenerate_build_constraints.sh`: regenerates `.github/requirements-build.txt` after a change to the setuptools floor in `[build-system]` of `pyproject.toml`.
 - `gh workflow run release.yml -R overnightworks/logline -f version=X.Y.Z`: an agent dispatches the release once the release pull request's review is done and CI's push run on `main` for its merge has finished green; `main` must carry X.Y.Z in `logline.__version__`.
