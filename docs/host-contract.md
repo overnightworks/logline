@@ -523,8 +523,8 @@ shows what the app logs.
 
 - CONFIGURE-4: At `LOG_LEVEL=debug`, another library's DEBUG message is written unmasked, unless CONFIGURE-5
   caps its logger or CONFIGURE-6 drops it.
-- **Host duty:** keep your logs meaningful and safe: an exception's message is written as raised, so a secret
-  in a message, or in a field you log, is your app's defect; raise and log ids, never tokens or contents.
+- **Host duty:** keep your logs meaningful and safe: raise with ids, since a secret in an exception's message
+  ([RECORD-6](logging-standard.md#the-record)) is your app's defect.
 
 Some libraries write paths, query strings, header values or frames at DEBUG.
 
