@@ -562,7 +562,7 @@ that renaming one of these four events is a breaking change. No other sentence o
 
   | Event | Logger | Level | When | `error_type` |
   | --- | --- | --- | --- | --- |
-  | `process.crashed` | `logline.crash` | critical | the process ends on an uncaught exception; its exit status stays Python's | the exception class |
+  | `process.crashed` | `logline.crash` | critical | the process ends on an uncaught exception other than `SystemExit`; its exit status stays Python's | the exception class |
   | `thread.crashed` | `logline.crash` | critical | a `threading.Thread` ends on an uncaught exception other than `SystemExit` | the exception class |
   | `python_warning.raised` | `py.warnings` | warning | Python shows a warning that names no stream; its message text and source location are written nowhere | the warning category |
   | `object_cleanup.failed` | `logline.crash` | error | Python cannot raise an exception, such as one in `__del__`, a weakref callback or a `weakref.finalize` run as its object is collected | the exception class |

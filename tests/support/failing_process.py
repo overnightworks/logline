@@ -75,6 +75,8 @@ if __name__ == "__main__":
     match sys.argv[1]:
         case "crash":
             raise RuntimeError(SECRET)
+        case "exit_with_text":
+            sys.exit(SECRET)
         case "thread":
             _raise_in_a_thread()
         case "warning":
