@@ -202,8 +202,8 @@ def configured(service: str) -> Generator[None]:
     global propagator, whether outgoing requests and thread pool work items carry the trace and
     whether asyncio's failures are coded, as they were on entry. The carriers stay installed on the
     HTTP clients and on `ThreadPoolExecutor.submit` and their methods are never reassigned, so a
-    wrapper a host put on one survives; asyncio's default exception handler stays wrapped and, once
-    the block ends, writes asyncio's own record again.
+    wrapper a host or a library put on one survives; asyncio's default exception handler stays
+    wrapped and, once the block ends, writes asyncio's own record again.
 
     One `configured` or `captured` block is open at a time per process, apart from nested ones:
     overlapping blocks in two threads restore the logging out of order.
