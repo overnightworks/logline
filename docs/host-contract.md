@@ -429,7 +429,7 @@ this way.
   | Event | Level | When | `reason` | Other field |
   | --- | --- | --- | --- | --- |
   | `server_bind.failed` | error | the server cannot bind its address | `port_taken` (address in use) or `os_error` | `error_type`: the `OSError` class |
-  | `http_request.refused` | warning | uvicorn refuses a request or an upgrade | `invalid_request` (not valid HTTP or HTTP/2), `unsupported_upgrade`, `websocket_library_missing` (a WebSocket upgrade with no WebSocket protocol to take it, which also writes `unsupported_upgrade`) or `concurrency_limit` (answered 503) | none |
+  | `http_request.refused` | warning | uvicorn refuses a request or an upgrade | `invalid_request` (not valid HTTP or HTTP/2), `unsupported_upgrade`, `websocket_library_missing` (any upgrade while uvicorn has no WebSocket protocol, which also writes `unsupported_upgrade`) or `concurrency_limit` (answered 503) | none |
   | `asgi_app.contract_broken` | error | the app returns without a whole response, or returns a value | `response_not_started`, `response_not_completed` or `value_returned` (the value is left out) | none |
   | `websocket_frame.refused` | error | under `websockets-sansio`, a client's text frame is not UTF-8 | `invalid_utf8` | none |
   | `app_lifespan.unsupported` | info | under `lifespan="auto"`, an exception leaves the app's `lifespan` scope and it answered no `failed`, after a completed startup too | none | none |
