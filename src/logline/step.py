@@ -97,7 +97,9 @@ class StepTimer:
       name the generator's step as their parent, and after a `break` without `aclosing` the dropped
       step stays the parent of the consumer's later steps until the unit ends, its line written at
       garbage collection. Wrap such a generator in `contextlib.aclosing`, so the line is written
-      where the generator is used.
+      where the generator is used. A step of the consumer around the one `anext` in which the
+      generator's step ends puts that ended span back when it ends itself, and it stays the parent
+      of the consumer's later steps until the unit ends.
     - `event` is the literal `<noun>.ended` name and `fields` are the step's id fields. The timer
       owns `duration_ms`, `outcome`, `reason`, `first_output_ms`, `error_type`, `span_id` and
       `parent_span_id`: a field of one of these names is dropped, and the line carries them only as
