@@ -108,7 +108,7 @@ def test_no_websocket_path_query_header_or_frame_reaches_any_line(
     websocket_implementation: str,
     level: str | None,
 ) -> None:
-    """RECORD-7."""
+    """RECORD-7, CONFIGURE-6."""
     if level is not None:
         monkeypatch.setenv("LOG_LEVEL", level)
     configure("uvicorn-service")
@@ -124,6 +124,7 @@ def test_no_websocket_path_query_header_or_frame_reaches_any_line(
 
     logs = captured_logs()
     assert logs.of_logger(UVICORN_ERROR_LOGGER)
+    assert not logs.events("uvicorn.unknown_record")
     # The test's client logs under its own name; the server's are the subject.
     output = "\n".join(
         json.dumps(line) for line in logs.all() if not str(line["logger"]).startswith("websockets")

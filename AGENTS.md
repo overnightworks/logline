@@ -27,7 +27,7 @@
 ## Documents
 
 - `README.md`: read when you change what a host calls, configures or sees.
-- `docs/host-contract.md`: read when you change what a request, session, server, startup or shutdown line carries or what a host does for it.
+- `docs/host-contract.md`: read when you change what a request, session, server, startup, shutdown or crash line carries, what `configure` sets up or what a host does for it.
 - `docs/logging-standard.md`: read when you change what a log line carries, what a covered repository must log or what `logline.check` judges.
 - `docs/ARCHITECTURE.md`: read when you change which module owns what, or a boundary.
 - `docs/VISION.md`: read when you judge whether a capability belongs in logline.

@@ -1,5 +1,6 @@
 import logging
 import socket
+import sys
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,9 +12,16 @@ import urllib3
 import uvicorn
 
 from logline import configure
+from logline.configuration import CAPPED_LOGGER_LEVELS
 from logline.testing import captured
 from tests.support.apps import build_app
-from tests.support.loggers import CAPPED_LOGGER_NAMES, CapturedLogs, cap_of
+from tests.support.loggers import (
+    CAPPED_LOGGER_NAMES,
+    CapturedLogs,
+    cap_of,
+    documented_caps,
+    logger_settings,
+)
 from tests.support.serving import serve
 from tests.support.serving_in_a_thread import serving_in_a_thread
 
@@ -45,6 +53,7 @@ def test_log_level_sets_which_lines_appear(
     setting: str | None,
     appearing: tuple[str, ...],
 ) -> None:
+    """CONFIGURE-1."""
     if setting is not None:
         monkeypatch.setenv("LOG_LEVEL", setting)
     configure("levels")
@@ -62,15 +71,41 @@ def test_log_level_sets_which_lines_appear(
 def test_a_malformed_log_level_raises_naming_the_value_and_the_accepted_names(
     monkeypatch: pytest.MonkeyPatch, setting: str
 ) -> None:
+    """CONFIGURE-2."""
     monkeypatch.setenv("LOG_LEVEL", setting)
+
+    def process_logging() -> tuple[object, ...]:
+        return (logger_settings(), structlog.is_configured(), sys.excepthook)
+
+    before = process_logging()
 
     with pytest.raises(ValueError) as raised:
         configure("levels")
 
+    assert process_logging() == before
     message = str(raised.value)
     assert repr(setting) in message
     for accepted in _ALL_LEVELS:
         assert accepted in message
+
+
+def test_the_debug_level_writes_another_librarys_debug_message_as_it_stands(
+    monkeypatch: pytest.MonkeyPatch, captured_logs: CapturedLogs
+) -> None:
+    """CONFIGURE-4."""
+    monkeypatch.setenv("LOG_LEVEL", "debug")
+    configure("levels")
+    message = "GET /person/path-part?token=query-part Authorization: Bearer header-part"
+
+    logging.getLogger("hpack").debug(message)
+
+    (line,) = captured_logs().all()
+    assert line["event"] == message
+
+
+def test_the_host_contract_lists_the_caps_configure_sets() -> None:
+    """CONFIGURE-5."""
+    assert documented_caps() == CAPPED_LOGGER_LEVELS
 
 
 def test_the_request_line_appears_at_the_error_level(
@@ -94,6 +129,9 @@ _LEVELS = [logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR, logging.
 
 # The child loggers each capped library writes through, which inherit the cap of their parent.
 _CHILD_OF_CAPPED = {
+    "httpcore": ("httpcore.http11",),
+    "httpcore2": ("httpcore2.http11",),
+    "sqlalchemy.dialects.postgresql": ("sqlalchemy.dialects.postgresql.psycopg",),
     "mcp": ("mcp.client.streamable_http",),
     "botocore": ("botocore.credentials",),
     "urllib3": (
@@ -138,6 +176,7 @@ def test_a_logger_cap_only_raises_the_floor_of_the_log_level(
     emitted_steps: int | None,
     appears: bool,
 ) -> None:
+    """CONFIGURE-5."""
     cap = cap_of(capped)
     setting = logging.DEBUG if setting_steps is None else _steps_from(cap, setting_steps)
     emitted = logging.DEBUG if emitted_steps is None else _steps_from(cap, emitted_steps)

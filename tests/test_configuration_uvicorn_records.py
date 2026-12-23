@@ -456,6 +456,26 @@ def test_a_start_and_stop_logs_only_the_literal_lifecycle_events(
         assert line.keys() == BASE_KEYS
 
 
+@pytest.mark.parametrize(
+    "drive",
+    [
+        pytest.param(_occupied_port_failure, id="occupied port"),
+        pytest.param(_unowned_address_failure, id="other bind error"),
+    ],
+)
+def test_a_server_that_cannot_bind_writes_no_finished_line(
+    captured_logs: CapturedLogs, drive: Callable[[], object]
+) -> None:
+    """SERVER-2."""
+    configure("uvicorn-service")
+
+    drive()
+
+    logs = captured_logs()
+    assert logs.events("server_bind.failed")
+    assert not logs.events("server_process.finished")
+
+
 def test_a_second_configure_leaves_the_uvicorn_lines_as_they_were(
     captured_logs: CapturedLogs,
 ) -> None:
@@ -494,13 +514,17 @@ def test_a_record_without_exc_info_and_with_odd_args_passes_the_filter(
 def test_a_websocket_under_the_debug_level_never_enables_uvicorn_debug_records(
     captured_logs: CapturedLogs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """CONFIGURE-6."""
     monkeypatch.setenv("LOG_LEVEL", "debug")
     configure("uvicorn-service")
 
     send_a_malformed_websocket_upgrade("websockets-sansio")
+    logging.getLogger(UVICORN_ERROR_LOGGER).debug("> Cookie: session=header-part")
 
+    logs = captured_logs()
+    assert not logs.events("uvicorn.unknown_record")
     assert not logging.getLogger(UVICORN_ERROR_LOGGER).isEnabledFor(logging.DEBUG)
-    (line,) = captured_logs().events(_REFUSED, logger=UVICORN_ERROR_LOGGER)
+    (line,) = logs.events(_REFUSED, logger=UVICORN_ERROR_LOGGER)
     assert line["level"] == "info"
 
 
