@@ -276,6 +276,9 @@ def test_a_uvicorn_failure_logs_one_literal_event_with_its_code(
     )
     assert line["level"] == level
     assert expected.items() <= line.items()
+    assert bool(logs.events("server_process.finished")) is (
+        expected["event"] != "server_bind.failed"
+    )
     assert line.keys() <= {*BASE_KEYS, "reason", "error_type", "exception"}
     assert ("exception" in line) == has_traceback
     if has_traceback:
@@ -454,26 +457,6 @@ def test_a_start_and_stop_logs_only_the_literal_lifecycle_events(
     ]
     for line in lines:
         assert line.keys() == BASE_KEYS
-
-
-@pytest.mark.parametrize(
-    "drive",
-    [
-        pytest.param(_occupied_port_failure, id="occupied port"),
-        pytest.param(_unowned_address_failure, id="other bind error"),
-    ],
-)
-def test_a_server_that_cannot_bind_writes_no_finished_line(
-    captured_logs: CapturedLogs, drive: Callable[[], object]
-) -> None:
-    """SERVER-2."""
-    configure("uvicorn-service")
-
-    drive()
-
-    logs = captured_logs()
-    assert logs.events("server_bind.failed")
-    assert not logs.events("server_process.finished")
 
 
 def test_a_second_configure_leaves_the_uvicorn_lines_as_they_were(

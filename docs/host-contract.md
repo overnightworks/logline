@@ -565,7 +565,7 @@ that renaming one of these four events is a breaking change. No other sentence o
   | `process.crashed` | `logline.crash` | critical | the process ends on an uncaught exception; its exit status stays Python's | the exception class |
   | `thread.crashed` | `logline.crash` | critical | a `threading.Thread` ends on an uncaught exception other than `SystemExit` | the exception class |
   | `python_warning.raised` | `py.warnings` | warning | Python shows a warning that names no stream; its message text and source location are written nowhere | the warning category |
-  | `object_cleanup.failed` | `logline.crash` | error | an exception is raised in `__del__`, a weakref callback or a `weakref.finalize` run as its object is collected | the exception class |
+  | `object_cleanup.failed` | `logline.crash` | error | Python cannot raise an exception, such as one in `__del__`, a weakref callback or a `weakref.finalize` run as its object is collected | the exception class |
   | `asyncio_task.failed` | `asyncio` | error | a task or future whose exception nobody retrieved, a task that raised during `asyncio.run()` shutdown, a shielded future's exception, a task group's task that errored out after its parent completed, or an `asyncio.start_server` `client_connected_cb` that raised | the exception class |
   | `asyncio_callback.failed` | `asyncio` | error | any other asyncio record from INFO up that carries an exception, such as one in a callback, a fatal transport error or a host's exception handler that raised | the exception class |
   | `asyncio.unknown_record` | `asyncio` | the record's own | an asyncio record from INFO up that carries no exception, such as a task destroyed while pending; no text and no traceback | none |
@@ -575,7 +575,7 @@ that renaming one of these four events is a breaking change. No other sentence o
 
 These event names and their `error_type` values are public: renaming one is a breaking change.
 
-### The trace of a failure, and a host's handler
+### Traces, records below INFO, a host's handler and known gaps
 
 Decided by the head.
 
@@ -589,14 +589,15 @@ Decided by the head.
 
 Known gaps:
 
-- At interpreter exit a cleanup is not named: a `weakref.finalize` that raises then writes `process.crashed`,
+- Two cleanups at interpreter exit are not named: a `weakref.finalize` that raises then writes `process.crashed`,
   though the process ends normally, and an exception raised after logline's exit handler ran, such as in a
   module global's `__del__`, stays Python's text on stderr, because a Python-level hook is told of none there.
   - **Host duty:** close what holds a resource before the process ends.
 - A crash in a `multiprocessing` child is printed by Python's own bootstrap, not through `sys.excepthook`,
   even when the child called `configure`.
   - **Host duty:** a `multiprocessing` child catches and logs its own failure.
-- A crash before `configure` runs stays Python's text.
+- A crash before `configure` runs stays Python's text; the first of
+  [The host's duties](#the-hosts-duties) owns it.
 - Under an event loop that is not asyncio's own, such as uvloop, asyncio's handler is bypassed: a failure that
   carries an exception is `asyncio_callback.failed`, one without is `asyncio.unknown_record`, both with
   `trace_id` `null`. A host that adopts uvloop pulls the work to name its failures and carry their trace.

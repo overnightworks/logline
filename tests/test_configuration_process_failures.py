@@ -77,7 +77,7 @@ def test_a_failing_process_writes_one_record_line_on_stdout(
 @pytest.mark.parametrize(
     ("level", "events"),
     [
-        (
+        pytest.param(
             "warning",
             [
                 "thread.crashed",
@@ -85,9 +85,14 @@ def test_a_failing_process_writes_one_record_line_on_stdout(
                 "object_cleanup.failed",
                 "asyncio_task.failed",
             ],
+            id="warning keeps every failure line",
         ),
-        ("error", ["thread.crashed", "object_cleanup.failed", "asyncio_task.failed"]),
-        ("critical", ["thread.crashed"]),
+        pytest.param(
+            "error",
+            ["thread.crashed", "object_cleanup.failed", "asyncio_task.failed"],
+            id="error drops the warning line",
+        ),
+        pytest.param("critical", ["thread.crashed"], id="critical keeps only the crash line"),
     ],
 )
 def test_log_level_drops_the_failure_lines_below_it(level: str, events: list[str]) -> None:
