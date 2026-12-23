@@ -1,0 +1,8 @@
+claim_id = "e3889f1ddafc4d5a87b227fb839b4f4e"
+agent = "Claude 0b8dfbf4-6e28-487f-9e1b-1c6321807788"
+role = "builder"
+base = "5779b07dc7aa6342627c1bb66ed050de5f1f7bd3"
+branch = "claude/issue-328-the-readme-becomes-a-front-door"
+scope = ["AGENTS.md", "README.md", "docs/host-contract.md", "src/logline", "tests"]
+opened_commit = "7a031ec47ce9c592a1b7c804476e1d41cf047c7e"
+whole_reason = "One document moves with the links into it."
