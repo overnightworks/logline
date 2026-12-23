@@ -58,8 +58,8 @@ Decided by the head.
 
 - RECORD-7: At the default level and above, no line logline writes carries credentials, tokens, cookies, header
   values, contents (bodies, messages, prompts, transcripts, audio) or raw paths and query strings.
-- **Host duty:** at the default level and above, add none of those through a field, and a token or contents at
-  no level: log ids and the `trace_id`.
+- **Host duty:** at the default level and above, add none of those through a field, and a secret, a token or
+  contents at no level: log ids and the `trace_id`.
 - RECORD-8: The record drops every field on the deny list, `denied_field_names` and `denied_field_suffixes` in
   `src/logline/standard.json`.
 
