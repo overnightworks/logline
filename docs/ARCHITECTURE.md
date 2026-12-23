@@ -94,7 +94,7 @@ flowchart TD
 - `record` owns which fields reach a line and what every line is stamped with. It lets no nested value and no
   denied field through.
 - `request` owns the request line, the session line and the record of person, address and route behind them. It
-  reads no identity from headers and derives no route from the path.
+  reads no identity from headers and derives no route from the path; `_note_framework_route` says why.
 - `websocket` owns how a WebSocket session ended, read from its ASGI messages. It writes no line; `request`
   does.
 - `lifespan` owns the app's startup and shutdown lines. It forwards no message text of a failed answer.

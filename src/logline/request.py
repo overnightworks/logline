@@ -118,6 +118,12 @@ def _client_host(scope: Scope) -> str | None:
 
 
 def _note_framework_route(scope: Scope, record: _RequestRecord) -> None:
+    """Take the framework's route template when the host set none, and never derive one.
+
+    A route is never re-matched from the path: a template derived that way would carry the raw
+    values of a parameterised mount. So a mount or a plain route the framework does not template
+    logs `null`.
+    """
     if record.route is None:
         record.route = getattr(scope.get("route"), "path", None)
 
