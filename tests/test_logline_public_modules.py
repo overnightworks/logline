@@ -10,7 +10,7 @@ import logline
 pytestmark = pytest.mark.integration
 
 _ROOT = Path(__file__).resolve().parent.parent
-_PUBLIC_MODULES_SENTENCE = re.compile(r"The public modules are ([^;]+);")
+_PUBLIC_MODULES_SENTENCE = re.compile(r"The\s+public\s+modules\s+are([^;]+);")
 
 
 def _public_modules() -> set[str]:
