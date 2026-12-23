@@ -472,7 +472,7 @@ them. Their names are public: renaming one is a breaking change.
   | Event | Level | When | Other field |
   | --- | --- | --- | --- |
   | `app_startup.completed`, `app_shutdown.completed` | info | the app answered the phase with `complete` | none |
-  | `app_startup.failed`, `app_shutdown.failed` | error | the app answered the phase with `failed`, or an `Exception` left it after it received the phase's message and before it answered; the traceback is in `exception` | `error_type`: the exception class |
+  | `app_startup.failed`, `app_shutdown.failed` | error | the app answered the phase with `failed`, or an `Exception` left it after it received the phase's message and before it answered; the traceback is in `exception`, except as SERVER-7 says | `error_type`: the exception class |
 
 - SERVER-7: A `failed` answer the app sends while it handles no exception writes its line without `error_type`
   and `exception`.
