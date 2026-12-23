@@ -18,11 +18,13 @@ from logline.lifespan import LIFESPAN_LOGGER_NAME
 from logline.standard import BASE_KEYS
 from logline.testing import LogLine, LogStream
 from tests.support.apps import (
+    WEBSOCKET_CLIENT_CLOSES_PATH,
+    WEBSOCKET_CLOSED_PATH,
     WEBSOCKET_DENIED_PATH,
     WEBSOCKET_DENIED_STATUS,
     build_app,
 )
-from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
+from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs, session_lines
 from tests.support.raw_app import (
     HELD_PATH,
     NO_COMPLETION_PATH,
@@ -112,6 +114,17 @@ def _websocket_app_exception(implementation: str) -> Callable[[], tuple[str, ...
         return ()
 
     return drive
+
+
+def _invalid_utf8_frame() -> tuple[str, ...]:
+    async def exercise(base_url: str) -> None:
+        url = base_url.replace("http", "ws") + WEBSOCKET_CLIENT_CLOSES_PATH
+        async with connect(url) as websocket:
+            await websocket.send(b"\xff\xfe", text=True)
+            await websocket.wait_closed()
+
+    serve(uvicorn.Config(build_app(), log_config=None, ws="websockets-sansio"), exercise)
+    return ()
 
 
 def _raw_app_request(http: str, path: str) -> Callable[[], tuple[str, ...]]:
@@ -222,6 +235,13 @@ def _failure_cases(http: str) -> list[object]:
             id="http app exception",
         ),
         pytest.param(
+            _invalid_utf8_frame,
+            "error",
+            {"event": "websocket_frame.refused", "reason": "invalid_utf8"},
+            False,
+            id="text frame that is not UTF-8",
+        ),
+        pytest.param(
             _websocket_app_exception("websockets"),
             "error",
             {"event": "asgi_app.failed", "error_type": "RuntimeError"},
@@ -244,6 +264,7 @@ def test_a_uvicorn_failure_logs_one_literal_event_with_its_code(
     expected: LogLine,
     has_traceback: bool,
 ) -> None:
+    """SERVER-2, SERVER-3."""
     configure("uvicorn-service")
 
     forbidden_in_content = drive()
@@ -256,6 +277,7 @@ def test_a_uvicorn_failure_logs_one_literal_event_with_its_code(
     assert line["level"] == level
     assert expected.items() <= line.items()
     assert line.keys() <= {*BASE_KEYS, "reason", "error_type", "exception"}
+    assert ("exception" in line) == has_traceback
     if has_traceback:
         assert isinstance(line["exception"], str)
         assert line["exception"].startswith("Traceback (most recent call last):")
@@ -287,6 +309,7 @@ def test_a_uvicorn_failure_logs_one_literal_event_with_its_code(
 def test_an_unknown_uvicorn_record_becomes_one_coded_line_without_its_text(
     captured_logs: CapturedLogs, message: object, arguments: tuple[str, ...]
 ) -> None:
+    """SERVER-2, SERVER-3."""
     configure("uvicorn-service")
 
     async def exercise(_base_url: str) -> None:
@@ -316,6 +339,7 @@ _MALFORMED_UPGRADE_STATUS = 400
 def test_a_malformed_websocket_upgrade_logs_one_literal_refusal(
     captured_logs: CapturedLogs,
 ) -> None:
+    """SERVER-2, SERVER-3."""
     configure("uvicorn-service")
 
     send_a_malformed_websocket_upgrade("websockets-sansio")
@@ -327,19 +351,29 @@ def test_a_malformed_websocket_upgrade_logs_one_literal_refusal(
     assert "Bad Request" not in _content_of(line)
 
 
-def test_a_denied_upgrade_of_uvicorns_older_websockets_implementation_logs_its_refusal_too(
-    captured_logs: CapturedLogs,
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [
+        pytest.param(WEBSOCKET_DENIED_PATH, WEBSOCKET_DENIED_STATUS, id="denial response"),
+        pytest.param(WEBSOCKET_CLOSED_PATH, 403, id="close before accept"),
+    ],
+)
+def test_a_refusal_under_uvicorns_older_websockets_implementation_is_logged_beside_its_session_line(
+    captured_logs: CapturedLogs, path: str, status: int
 ) -> None:
+    """SERVER-2, SERVER-3."""
     configure("uvicorn-service")
 
     async def exercise(base_url: str) -> None:
-        denied_url = base_url.replace("http", "ws") + WEBSOCKET_DENIED_PATH
+        refused_url = base_url.replace("http", "ws") + path
         with pytest.raises(InvalidHandshake):
-            await connect(denied_url)
+            await connect(refused_url)
 
     serve(uvicorn.Config(build_app(), log_config=None, ws="websockets"), exercise)
 
-    assert _websocket_lines(captured_logs()) == [("info", _REFUSED, WEBSOCKET_DENIED_STATUS)]
+    logs = captured_logs()
+    assert _websocket_lines(logs) == [("info", _REFUSED, status)]
+    assert len(session_lines(logs)) == 1
 
 
 def _start_and_stop(config: uvicorn.Config) -> None:
@@ -405,6 +439,7 @@ def test_a_start_and_stop_logs_only_the_literal_lifecycle_events(
     config_for: Callable[[Path], uvicorn.Config],
     events: list[str],
 ) -> None:
+    """SERVER-2, SERVER-3."""
     configure("uvicorn-service")
 
     _start_and_stop(config_for(tmp_path))
@@ -473,6 +508,7 @@ def test_a_websocket_under_the_debug_level_never_enables_uvicorn_debug_records(
 def test_an_upgrade_without_a_websocket_library_logs_both_refusals(
     captured_logs: CapturedLogs, http: str
 ) -> None:
+    """SERVER-2, SERVER-3."""
     configure("uvicorn-service")
 
     async def exercise(base_url: str) -> None:
@@ -495,12 +531,15 @@ def test_an_upgrade_without_a_websocket_library_logs_both_refusals(
 def test_an_app_without_a_lifespan_logs_one_literal_line(
     captured_logs: CapturedLogs,
 ) -> None:
+    """SERVER-2, SERVER-3."""
     configure("uvicorn-service")
 
     serve(uvicorn.Config(RawApp(), log_config=None))
 
     lines = captured_logs().of_logger(UVICORN_ERROR_LOGGER)
-    assert "app_lifespan.unsupported" in [line["event"] for line in lines]
+    (unsupported,) = [line for line in lines if line["event"] == "app_lifespan.unsupported"]
+    assert unsupported["level"] == "info"
+    assert unsupported.keys() == BASE_KEYS
     assert {line["event"] for line in lines} <= {
         "server_process.started",
         "app_lifespan.unsupported",
@@ -514,6 +553,7 @@ def test_an_app_without_a_lifespan_logs_one_literal_line(
 def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
     captured_logs: CapturedLogs, http: str
 ) -> None:
+    """SERVER-2, SERVER-3."""
     configure("uvicorn-service")
 
     with WrittenEvents(UVICORN_ERROR_LOGGER) as written:
@@ -539,26 +579,29 @@ def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
 
 
 @pytest.mark.parametrize(
-    ("template", "arguments", "exc_info", "expected"),
+    ("template", "arguments", "exc_info", "level", "expected"),
     [
         pytest.param(
             "Invalid HTTP/2 frame received: %s",
             ("frame detail",),
             None,
+            logging.WARNING,
             {"event": "http_request.refused", "reason": "invalid_request"},
             id="invalid http/2 frame",
         ),
         pytest.param(
-            "Invalid UTF-8 sequence received from client.",
+            PermissionError(13, "frame detail"),
             (),
-            "traceback",
-            {"event": "websocket_frame.refused", "reason": "invalid_utf8"},
-            id="invalid utf-8 frame",
+            None,
+            logging.ERROR,
+            {"event": "server_bind.failed", "reason": "os_error", "error_type": "PermissionError"},
+            id="bind refused by a subclass of OSError",
         ),
         pytest.param(
             "Something nobody named, for example %s",
             ("frame detail",),
             "traceback",
+            logging.ERROR,
             {"event": "uvicorn.unknown_record"},
             id="unknown template with a traceback",
         ),
@@ -566,23 +609,25 @@ def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
 )
 def test_a_record_of_a_template_the_real_servers_do_not_reach_in_range_is_coded_without_its_text(
     captured_logs: CapturedLogs,
-    template: str,
+    template: object,
     arguments: tuple[str, ...],
     exc_info: str | None,
+    level: int,
     expected: LogLine,
 ) -> None:
+    """SERVER-2, SERVER-3."""
     configure("uvicorn-service")
     error = ValueError("frame detail") if exc_info else None
     record_exc_info = (ValueError, error, error.__traceback__) if error else None
 
     logging.getLogger(UVICORN_ERROR_LOGGER).handle(
         logging.LogRecord(
-            UVICORN_ERROR_LOGGER, logging.WARNING, __file__, 0, template, arguments, record_exc_info
+            UVICORN_ERROR_LOGGER, level, __file__, 0, template, arguments, record_exc_info
         )
     )
 
     (line,) = captured_logs().of_logger(UVICORN_ERROR_LOGGER)
-    assert line["level"] == "warning"
+    assert line["level"] == logging.getLevelName(level).lower()
     assert expected.items() <= line.items()
-    assert line.keys() <= {*BASE_KEYS, "reason"}
+    assert line.keys() <= {*BASE_KEYS, "reason", "error_type"}
     assert "frame detail" not in _content_of(line)

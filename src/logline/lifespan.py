@@ -1,6 +1,7 @@
 """The app startup and shutdown lines, written from the ASGI `lifespan` scope under any server.
 
-This module imports no web framework: it speaks ASGI.
+This module imports no web framework: it speaks ASGI. An app without the middleware gets none of
+these lines, and behind uvicorn `configure` drops uvicorn's own.
 """
 
 import sys
@@ -55,9 +56,9 @@ async def run_lifespan(app: ASGIApp, scope: Scope, receive: Receive, send: Send)
     """Run the app's `lifespan` scope and write one line for each phase it completes or fails.
 
     A `failed` message carries the traceback of the exception being handled when it is sent, and
-    is forwarded without its free-text `message`. An exception raised after the app received a
-    phase's message, and before it answered, is that phase's failure; one raised before is the
-    ASGI spec's "lifespan unsupported" and writes no line.
+    is forwarded without its free-text `message`, so no server logs it. An `Exception` raised after
+    the app received a phase's message, and before it answered, is that phase's failure; one raised
+    before it received the first is the ASGI spec's "lifespan unsupported" and writes no line.
     """
     unanswered: _Phase | None = None
 

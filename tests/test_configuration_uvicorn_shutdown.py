@@ -72,6 +72,7 @@ async def _hold_and_stop(
 def test_a_graceful_stop_with_an_open_websocket_and_a_background_task_logs_only_literal_lines(
     captured_logs: CapturedLogs, http: str
 ) -> None:
+    """SERVER-2, SERVER-3."""
     configure("uvicorn-service")
 
     _stop_with_work_left(http, open_websocket=True, timeout_graceful_shutdown=None)
@@ -98,6 +99,7 @@ def test_a_graceful_stop_with_an_open_websocket_and_a_background_task_logs_only_
 def test_a_stop_that_outlasts_the_graceful_timeout_logs_the_cancelled_task_count(
     captured_logs: CapturedLogs, http: str
 ) -> None:
+    """SERVER-2, SERVER-3."""
     configure("uvicorn-service")
 
     _stop_with_work_left(http, open_websocket=False, timeout_graceful_shutdown=1)
@@ -109,3 +111,4 @@ def test_a_stop_that_outlasts_the_graceful_timeout_logs_the_cancelled_task_count
     ]
     assert line["level"] == "error"
     assert line["task_count"] == 1
+    assert line.keys() == {*BASE_KEYS, "task_count"}

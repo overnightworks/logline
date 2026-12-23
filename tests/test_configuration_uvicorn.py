@@ -55,6 +55,7 @@ def test_uvicorn_and_library_lines_are_the_same_json(captured_logs: CapturedLogs
 def test_uvicorns_access_log_stays_silent(
     capsys: pytest.CaptureFixture[str], make_config: Callable[[], uvicorn.Config]
 ) -> None:
+    """SERVER-1."""
     configure("uvicorn-service")
 
     serve(make_config(), _get_items)
@@ -63,10 +64,18 @@ def test_uvicorns_access_log_stays_silent(
     assert "HTTP/1.1" not in captured.out + captured.err
 
 
-def test_the_access_log_stays_silent_when_configure_runs_after_uvicorns_default_config(
-    capsys: pytest.CaptureFixture[str],
+@pytest.mark.parametrize(
+    "make_config",
+    [
+        pytest.param(lambda: uvicorn.Config(build_app(), log_config=None), id="log_config=None"),
+        pytest.param(_uvicorn_default_config, id="default config"),
+    ],
+)
+def test_the_access_log_stays_silent_when_configure_runs_after_uvicorns_config(
+    capsys: pytest.CaptureFixture[str], make_config: Callable[[], uvicorn.Config]
 ) -> None:
-    config = _uvicorn_default_config()
+    """SERVER-1."""
+    config = make_config()
     configure("uvicorn-service")
 
     serve(config, _get_items)
@@ -81,6 +90,7 @@ def test_the_access_log_stays_silent_when_configure_runs_after_uvicorns_default_
 def test_log_level_silences_uvicorn_lines_after_its_default_config(
     monkeypatch: pytest.MonkeyPatch, captured_logs: CapturedLogs
 ) -> None:
+    """SERVER-4."""
     monkeypatch.setenv("LOG_LEVEL", "warning")
     config = _uvicorn_default_config()
     configure("uvicorn-service")

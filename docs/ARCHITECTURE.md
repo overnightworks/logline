@@ -55,10 +55,10 @@ Module owners in `logline`:
   `object_cleanup.failed`, with an `error_type`.
 - `uvicorn_records` owns the filter `configure` puts on `uvicorn.error`: which uvicorn and websockets records it
   drops and which it names as `server_bind.failed`, `http_request.refused`, `asgi_app.failed`,
-  `asgi_app.contract_broken`, `websocket_upgrade.refused` (a malformed upgrade that never reached the app) and the
+  `asgi_app.contract_broken`, `websocket_upgrade.refused` (a refusal outside a session the middleware owns) and the
   lifecycle events (`server_process.*`, `server_listen.started`, `server_shutdown.*`), with a `reason`, `status`,
   `task_count` or `error_type`. Every other record becomes `uvicorn.unknown_record`. Those names and codes are
-  public (README, "Starting uvicorn").
+  public ([Starting uvicorn](host-contract.md#starting-uvicorn)).
 - `standard` owns the machine rules of the logging standard, read from the package's `standard.json`: the base
   keys, the deny list of field names and suffixes (`is_denied_field`), the event-name pattern and the calls and
   assignments that are a host's own logging setup. No other module holds a copy of them. The same file holds

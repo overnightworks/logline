@@ -192,7 +192,7 @@ def test_a_websocket_session_writes_one_line_when_it_ends(
     implementation: str,
     absent_events: set[str],
 ) -> None:
-    """EVENT-2, SOCKET-1, SOCKET-3, SOCKET-4, SOCKET-5, SOCKET-6, SOCKET-7, SOCKET-8."""
+    """EVENT-2, SOCKET-1, SOCKET-3, SOCKET-4, SOCKET-5, SOCKET-6, SOCKET-7, SOCKET-8, SERVER-5."""
     configure("socket-service")
 
     _serve_sessions([session], implementation, concurrently=False)
