@@ -579,12 +579,13 @@ def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
 
 
 @pytest.mark.parametrize(
-    ("template", "arguments", "exc_info", "expected"),
+    ("template", "arguments", "exc_info", "level", "expected"),
     [
         pytest.param(
             "Invalid HTTP/2 frame received: %s",
             ("frame detail",),
             None,
+            logging.WARNING,
             {"event": "http_request.refused", "reason": "invalid_request"},
             id="invalid http/2 frame",
         ),
@@ -592,6 +593,7 @@ def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
             PermissionError(13, "frame detail"),
             (),
             None,
+            logging.ERROR,
             {"event": "server_bind.failed", "reason": "os_error", "error_type": "PermissionError"},
             id="bind refused by a subclass of OSError",
         ),
@@ -599,6 +601,7 @@ def test_a_server_at_its_request_limit_logs_one_literal_line_before_it_stops(
             "Something nobody named, for example %s",
             ("frame detail",),
             "traceback",
+            logging.ERROR,
             {"event": "uvicorn.unknown_record"},
             id="unknown template with a traceback",
         ),
@@ -609,6 +612,7 @@ def test_a_record_of_a_template_the_real_servers_do_not_reach_in_range_is_coded_
     template: object,
     arguments: tuple[str, ...],
     exc_info: str | None,
+    level: int,
     expected: LogLine,
 ) -> None:
     """SERVER-2, SERVER-3."""
@@ -618,12 +622,12 @@ def test_a_record_of_a_template_the_real_servers_do_not_reach_in_range_is_coded_
 
     logging.getLogger(UVICORN_ERROR_LOGGER).handle(
         logging.LogRecord(
-            UVICORN_ERROR_LOGGER, logging.WARNING, __file__, 0, template, arguments, record_exc_info
+            UVICORN_ERROR_LOGGER, level, __file__, 0, template, arguments, record_exc_info
         )
     )
 
     (line,) = captured_logs().of_logger(UVICORN_ERROR_LOGGER)
-    assert line["level"] == "warning"
+    assert line["level"] == logging.getLevelName(level).lower()
     assert expected.items() <= line.items()
     assert line.keys() <= {*BASE_KEYS, "reason", "error_type"}
     assert "frame detail" not in _content_of(line)
