@@ -43,8 +43,14 @@ def parse_lines(text: str, *, strict: bool = True) -> list[LogLine]:
 class LogStream:
     """Thread-safe capture and query view over newline-delimited JSON log lines.
 
-    `strict=False` makes every query skip non-JSON lines as `parse_lines` does, for process
-    output that mixes log lines with other text.
+    `LogStream(result.stdout)` queries text captured elsewhere. `strict=False` makes every query
+    skip non-JSON lines as `parse_lines` does, for process output that mixes log lines with other
+    text.
+
+    A `LogStream` is also a text sink, so a host whose entry point calls `configure` itself
+    captures that call's lines with `logs = LogStream()` and
+    `with configured("notes"), contextlib.redirect_stdout(logs): configure_logging()`;
+    `configured` restores the logging afterwards.
     """
 
     def __init__(self, initial: str = "", *, strict: bool = True) -> None:
@@ -78,7 +84,9 @@ class LogStream:
             return "".join(self._chunks)
 
     def all(self, *, logger_prefix: str = "") -> list[LogLine]:
-        """Return every captured JSON log line, in the order written, under `logger_prefix`."""
+        """Return every captured JSON log line whose `logger` starts with `logger_prefix`, in the
+        order written.
+        """
         return [
             line
             for line in parse_lines(self.text(), strict=self._strict)
@@ -149,7 +157,13 @@ class LogStream:
                 self._waiters.discard(waiter)
 
     def assert_no_secret(self, secret: str, *, logger_prefix: str = "") -> None:
-        """Raise `AssertionError` if any line under `logger_prefix` contains `secret`."""
+        """Raise `AssertionError` if any line whose `logger` starts with `logger_prefix` contains
+        `secret`.
+
+        Check a secret with this, never with `secret in logs.text()`: a line writes a non-ASCII
+        character, a double quote, a backslash or a control character as a JSON escape, so the text
+        does not contain such a secret, while this matches it as the line escapes it.
+        """
         escaped_secret = json.dumps(secret)[1:-1]
         leaked = [
             line
@@ -175,7 +189,11 @@ def _configured_with(
 
 @contextmanager
 def configured(service: str) -> Generator[None]:
-    """Call `configure(service)`, and on exit restore the logging state it changed.
+    """Call `configure(service)`, writing to `sys.stdout`, and on exit restore the logging state it
+    changed.
+
+    Inside the block a covered client's request and a thread pool's work item carry the current
+    trace as `configure` says, so a test that asserts a request's exact headers sees the added ones.
 
     Restored are the handlers, filters, level and propagation of the root logger and of uvicorn's,
     `asyncio`'s, the HTTP clients', the request and the capped library loggers, structlog's
