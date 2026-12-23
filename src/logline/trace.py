@@ -127,9 +127,10 @@ def unit_trace(traceparent: str | None) -> Generator[None]:
     """Run the block inside a unit's trace, such as a WebSocket turn: the incoming one or a new one.
 
     `traceparent` is the incoming message's value, or None. A valid one is continued as it is: the
-    unit has no span of its own, so what the block hands on, outside a `StepTimer` block, names the
-    sender's span. A malformed one, or any under a global propagator that does not read
-    `traceparent`, starts a new trace with a fresh span, as it does for a request.
+    unit writes no closing line and so has no span of its own, and what the block hands on, outside
+    a `StepTimer` block, names the sender's span. A malformed one, or any under a global propagator
+    that does not read `traceparent`, starts a new trace with a fresh span, as it does for a
+    request.
 
     The trace is detached when the block ends, an exception included, which propagates unchanged: a
     later line of a long-lived task must not carry this unit's trace.

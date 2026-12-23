@@ -39,7 +39,8 @@ _SERVER_SHUTDOWN_WAITING = "server_shutdown.waiting"
 # The record of a template logline does not name, whatever uvicorn, websockets or a host writes.
 _UNKNOWN_EVENT = _CodedEvent("uvicorn.unknown_record")
 # uvicorn's and websockets' message templates; every protocol implementation shares them. A
-# template that carries a path, a host, a port or an app's value has its arguments left out.
+# template that carries a path, a host, a port or an app's value has its arguments left out. No
+# name ends in `.ended`, which the standard reserves for a timed step.
 _CODED_EVENTS_BY_TEMPLATE = {
     "Invalid HTTP request received.": _CodedEvent(_HTTP_REFUSED, "invalid_request"),
     "Invalid HTTP/2 frame received: %s": _CodedEvent(_HTTP_REFUSED, "invalid_request"),
@@ -131,9 +132,11 @@ def _name_record(record: logging.LogRecord) -> None:
     """Rewrite a uvicorn or websockets record into a literal event, with a code or a number.
 
     A record is known by its message template or by the `OSError` uvicorn logs for a failed bind,
-    never by its formatted text; any other record becomes `uvicorn.unknown_record`. The rewritten
-    record keeps its level and carries no message text, host, port, pid or path. Only the ASGI
-    exception keeps its traceback.
+    never by its formatted text, which carries a host, a port or the app's message; any other record
+    becomes `uvicorn.unknown_record`, so a template a newer uvicorn adds leaks no text. The
+    rewritten record keeps its level and carries no message text, host, port, pid or path. Only the
+    ASGI exception keeps its traceback. A record that lacks what uvicorn normally supplies loses
+    the field and never raises into uvicorn.
     """
     fields: dict[str, str | int | None] = {}
     if isinstance(record.msg, OSError):
@@ -170,8 +173,8 @@ def _is_redundant(record: logging.LogRecord) -> bool:
 class _UvicornErrorRecords(logging.Filter):
     """Drop the `uvicorn.error` records that carry content or repeat another, and name the rest.
 
-    The logger passes INFO records whatever the root level, so that a refusal is seen when the root
-    drops it; the filter drops a record the root level would drop.
+    The logger passes INFO records whatever the root level; the filter drops a record the root level
+    would drop.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:

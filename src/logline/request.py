@@ -53,6 +53,9 @@ def _method_code(method: str) -> str:
     return method if method in _STANDARD_METHODS else _Method.OTHER
 
 
+# The record lives in `scope["state"]`, one dict that `BaseHTTPMiddleware`, Starlette's routing and
+# the threadpool all see; a context variable set below `BaseHTTPMiddleware` would not reach the
+# middleware.
 @dataclass(slots=True)
 class _RequestRecord:
     sub: str | None

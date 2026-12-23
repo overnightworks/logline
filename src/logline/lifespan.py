@@ -1,7 +1,8 @@
 """The app startup and shutdown lines, written from the ASGI `lifespan` scope under any server.
 
-This module imports no web framework: it speaks ASGI. An app without the middleware gets none of
-these lines, and behind uvicorn `configure` drops uvicorn's own.
+Every ASGI server runs that scope through the app, so the lines need no stack walk and no state of
+a particular server. This module imports no web framework: it speaks ASGI. An app without the
+middleware gets none of these lines, and behind uvicorn `configure` drops uvicorn's own.
 """
 
 import sys
