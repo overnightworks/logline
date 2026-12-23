@@ -81,6 +81,11 @@ async def _fail_a_client_connected_callback() -> None:
     await server.wait_closed()
 
 
+async def _fail_a_client_connected_callback_inside_a_request() -> None:
+    with inside_a_request():
+        await _fail_a_client_connected_callback()
+
+
 async def _fail_a_callback() -> None:
     def callback(_argument: str) -> None:
         raise_the_failure()
@@ -165,6 +170,11 @@ def _start_a_task_waiting_for_a_future(loop: asyncio.AbstractEventLoop) -> None:
         ),
         pytest.param(
             _fail_a_client_connected_callback, _TASK_FAILED, id="client_connected_cb raises"
+        ),
+        pytest.param(
+            _fail_a_client_connected_callback_inside_a_request,
+            _TASK_FAILED,
+            id="client_connected_cb raises while a trace is current",
         ),
         pytest.param(_report(_task_group_context), _TASK_FAILED, id="task group task errored out"),
         pytest.param(_fail_a_callback, _CALLBACK_FAILED, id="callback raises"),
