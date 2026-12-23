@@ -115,7 +115,8 @@ Decided by the head.
 - JUDGE-2: `event_not_literal`: the event of a logging call or of `StepTimer(...)` stands for no string literal,
   as a formatted text or a name the check cannot resolve does.
 - JUDGE-3: `event_name_shape`: the event of a logging call or of `StepTimer(...)` stands for a literal that does
-  not match the form `<noun>.<verb_past>` of [EVENT-1](#event-names).
+  not match `event_name_pattern` in `standard.json`, the form `<noun>.<verb_past>` of
+  [EVENT-1](#event-names).
 - JUDGE-4: `message_args`: a standard-library logging call passes positional arguments after the event.
 - JUDGE-5: `denied_field`: a denied field is a keyword of a structlog call, `.bind(...)` on a logger,
   `bind_contextvars(...)`, `StepTimer(...)` or `step.add(...)`, or a literal key of an `extra=` dict.
