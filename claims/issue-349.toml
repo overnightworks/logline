@@ -1,7 +1,0 @@
-claim_id = "4938b66b50fd471b80862e3d447a7606"
-agent = "Claude 7b668f59-dd6a-4987-8b31-e2ac14606c56"
-role = "builder"
-base = "3691a36f6f54bfae1c22280e2a5489c32c3c4bfe"
-branch = "claude/issue-349-pyright-runs-as-steps-of-the-mandatory-j"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "scripts/run_static_checks.sh"]
-opened_commit = "edc94ee2c40c5ee90e20e27cf9172fc35c070194"
