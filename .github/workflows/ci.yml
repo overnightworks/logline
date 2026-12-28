@@ -34,6 +34,12 @@ jobs:
       - name: Static checks
         run: scripts/run_static_checks.sh
 
+      - name: Types
+        run: uv run --no-sync --frozen --no-build pyright --stats
+
+      - name: Public types are fully annotated
+        run: uv run --no-sync --frozen --no-build pyright --verifytypes logline --ignoreexternal
+
       - name: Tests
         run: uv run --locked pytest tests -n auto --cov=logline --cov=scripts --cov-report=xml --cov-report=term-missing:skip-covered # NOSONAR(S8541) the project builds itself from this checkout and --no-build refuses that while every dependency is a wheel in uv.lock
 

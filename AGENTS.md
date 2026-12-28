@@ -2,7 +2,8 @@
 
 ## Commands
 
-- `scripts/run_static_checks.sh`: every static check of CI's `checks` job, from any directory; it stops at the first failure.
+- `scripts/run_static_checks.sh`: every static check of CI's `checks` job but the types, from any directory; it stops at the first failure.
+- `uv run pyright` and `uv run pyright --verifytypes logline --ignoreexternal`: the type checks of CI's `checks` job.
 - `scripts/generate_standard_tables.py`: rewrites the logging standard's tables The record and Shared fields from `src/logline/standard.json`; run it after a change to that file (`--check` is a static check and writes nothing).
 - `quality check`: the quality gate's local check, at the release `.github/workflows/ci.yml` pins; needs an installed quality that runs as the pinned release.
 - `uv run pytest <test module>`: a targeted run of the tests that prove a change; CI runs the suite.
