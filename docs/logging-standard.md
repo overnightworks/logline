@@ -335,7 +335,7 @@ cut for width only.
 One web request with an outbound call and one error:
 
 ```json
-{"ts":"2026-11-15T16:07:40.118204Z","level":"info","service":"skat","event":"token_exchange.ended","trace_id":"0af7651916cd43dd8448eb211c80319c","span_id":"b9c7c989f97918e1","parent_span_id":"c3a4e1f07d2b9856","duration_ms":84.2,"outcome":"ok","status":200}
+{"ts":"2026-11-15T16:07:40.118204Z","level":"info","service":"skat","event":"token_request.ended","trace_id":"0af7651916cd43dd8448eb211c80319c","span_id":"b9c7c989f97918e1","parent_span_id":"c3a4e1f07d2b9856","duration_ms":84.2,"outcome":"ok","status":200}
 {"ts":"2026-11-15T16:07:40.129733Z","level":"error","service":"skat","event":"sign_in.failed","trace_id":"0af76519","error_type":"OperationalError","exception":"Traceback (most recent call last):\n  ...\nsqlalchemy.exc.OperationalError: connection refused"}
 {"ts":"2026-11-15T16:07:40.131090Z","level":"info","service":"skat","event":"request.ended","trace_id":"0af76519","span_id":"c3a4e1f07d2b9856","parent_span_id":null,"outcome":"failed","method":"GET","route":"/auth/callback","status":500,"duration_ms":96.7,"sub":null,"ip":"203.0.113.9"}
 ```
