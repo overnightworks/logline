@@ -1,0 +1,7 @@
+claim_id = "9674a02eab604470808698652ccc676e"
+agent = "Claude 7b668f59-dd6a-4987-8b31-e2ac14606c56"
+role = "builder"
+base = "611668042d27b1b3b31e667a58a0de470fa8ab5b"
+branch = "claude/issue-347-readme-s-install-section-follows-the-fle"
+scope = ["README.md"]
+opened_commit = "4711d508e06f42651cce0332f945f4a669156a0d"
