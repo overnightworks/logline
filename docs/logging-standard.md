@@ -332,7 +332,8 @@ cut for width only.
 {"ts":"2026-11-15T16:02:15.230077Z","level":"info","service":"personas","event":"turn.ended","trace_id":"4bf92f35","span_id":"3d9b62f8c5e01a24","parent_span_id":"2c8d51e7a4f90b13","duration_ms":3235.0,"outcome":"ok","agent_id":"agent_19","model_request_count":1,"tool_call_count":1}
 ```
 
-One web request with an outbound call and one error:
+One web request with an outbound call and one error; for width, all three lines leave out `version` and `logger`,
+and after the first line the `trace_id` is shortened:
 
 ```json
 {"ts":"2026-11-15T16:07:40.118204Z","level":"info","service":"skat","event":"token_request.ended","trace_id":"0af7651916cd43dd8448eb211c80319c","span_id":"b9c7c989f97918e1","parent_span_id":"c3a4e1f07d2b9856","duration_ms":84.2,"outcome":"ok","status":200}
