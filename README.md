@@ -9,29 +9,31 @@ Distribution `overnightworks-logline`, import package `logline`.
 
 ## Install
 
-logline needs Python 3.14 or newer. `overnightworks-logline` is not on PyPI. A host pins a tag by git. Put the tag in place of `vX.Y.Z`:
+logline needs Python 3.14 or newer. `overnightworks-logline` is not on PyPI. A host declares it by name and pins
+it by git tag. Put the tag in place of `vX.Y.Z`:
 
 ```toml
-dependencies = [
-    "overnightworks-logline @ git+https://github.com/overnightworks/logline@vX.Y.Z",
-]
+[project]
+dependencies = ["overnightworks-logline"]
+
+[tool.uv.sources]
+overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "vX.Y.Z" }
 ```
 
-A host installed without a lock pins the tag's full commit instead, with the tag in a comment; the standard
-"Depending on a fleet package" in overnightworks/quality `docs/release.md` says which hosts and why.
-
-A host's Dependabot entry for uv ignores `overnightworks-*`, because Dependabot looks the name up on PyPI.
+The standard "Depending on a fleet package" in overnightworks/quality `docs/release.md` says how a host installed
+without its lock declares it and how a host's Dependabot entry raises the pin.
 Tags are never moved; a broken release gets the next patch tag.
 
 A library on a hop declares `overnightworks-logline` as a version range by name and puts its git URL only in
 its dev group; the host pins the git tag, so one logline runs in the process and a tag outside the range is
 refused. A library that pins a tag by git URL forces every host to pin the same tag. quality's fleet package
-standard owns the rule and its check.
+standard owns the rule.
 
 The range is `>=1.0,<2`; [Versioning](#versioning) says what a change to logline means for it.
 
 ```toml
 # the library
+[project]
 dependencies = ["overnightworks-logline>=1.0,<2"]
 
 [dependency-groups]
@@ -41,7 +43,7 @@ dev = ["overnightworks-logline"]
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "vX.Y.Z", group = "dev" }
 ```
 
-The host's `dependencies` stay as above.
+The host declares and pins it as above.
 
 ## Quick start
 
@@ -128,8 +130,8 @@ it deliberately. One is a change to the record, to an event name, to the headers
 requests, to the trace it gives a thread pool's work or to `configure`'s policy, all of which touch hosts only. The
 other is removing or renaming a public method or attribute of a public class, or changing its signature. The public
 modules are `logline`, `logline.check`, `logline.testing` and `logline.trace`; a public name is one that a public
-module's `__all__` lists. What is neither such a name nor a public method or attribute of a public class may change
-in any release. Renaming a `Rule` code of `logline.check` is a breaking change.
+module's `__all__` lists. Everything this section does not name may change in any release. Renaming a `Rule` code
+of `logline.check` is a breaking change.
 
 `src/logline/standard.json`, with its path, keys and entries, is public too, since readers outside the package read it at
 a pinned tag. Adding a key, an entry, an attribute or a class is a minor release. Removing, renaming or moving one, or
