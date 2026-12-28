@@ -1,0 +1,7 @@
+claim_id = "5fad09c4d8604b7b984ca84214b8aa58"
+agent = "Claude 7b668f59-dd6a-4987-8b31-e2ac14606c56"
+role = "builder"
+base = "89a7c80e02cd5f13e5d8e9fd501c101bb231fb6f"
+branch = "claude/issue-351-the-logging-standard-s-example-names-an"
+scope = ["docs/logging-standard.md"]
+opened_commit = "6f7416bbabac80dd9d7a0a1d3e33d56e4b82b392"
