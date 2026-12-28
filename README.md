@@ -33,6 +33,7 @@ The range is `>=1.0,<2`; [Versioning](#versioning) says what a change to logline
 
 ```toml
 # the library
+[project]
 dependencies = ["overnightworks-logline>=1.0,<2"]
 
 [dependency-groups]
