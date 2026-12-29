@@ -1,0 +1,7 @@
+claim_id = "f665296f6342420bb19ddd66f528fccf"
+agent = "Claude 7b668f59-dd6a-4987-8b31-e2ac14606c56"
+role = "builder"
+base = "fbadc2c59dcf6d2085eeffecc34109a05179c7b0"
+branch = "claude/issue-353-no-silencing-comment"
+scope = [".github/workflows/ci.yml"]
+opened_commit = "1adee91af4dec53bb8cfe212bb830d55a51f8719"
