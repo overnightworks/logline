@@ -526,7 +526,7 @@ def test_the_line_of_a_left_client_keeps_a_status_only_when_the_app_sent_one(
 
 
 async def _returns_unanswered(scope: Scope, receive: Receive, send: Send) -> None:
-    return None
+    await receive()
 
 
 def test_an_unanswered_request_of_a_connected_client_logs_the_500_the_server_answers(
