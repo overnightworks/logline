@@ -29,7 +29,7 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
-        run: uv sync --locked --group dev # NOSONAR(S8541) the project builds itself from this checkout and --no-build refuses that while every dependency is a wheel in uv.lock
+        run: uv sync --locked --group dev --no-build
 
       - name: Static checks
         run: scripts/run_static_checks.sh
@@ -41,7 +41,7 @@ jobs:
         run: uv run --no-sync --frozen --no-build pyright --verifytypes logline --ignoreexternal
 
       - name: Tests
-        run: uv run --locked pytest tests -n auto --cov=logline --cov=scripts --cov-report=xml --cov-report=term-missing:skip-covered # NOSONAR(S8541) the project builds itself from this checkout and --no-build refuses that while every dependency is a wheel in uv.lock
+        run: uv run --no-sync --frozen --no-build pytest tests -n auto --cov=logline --cov=scripts --cov-report=xml --cov-report=term-missing:skip-covered
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -74,8 +74,10 @@ jobs:
         run: uv venv --python 3.14
 
       - name: Install the lowest declared versions
-        # runtime-install: lowest-direct resolves the declared dependency floors on purpose, so this job has no lockfile
-        run: uv pip install --resolution lowest-direct -e . --group dev # NOSONAR(S8541,S8544) the project builds itself from this checkout and lowest-direct resolves the declared floors on purpose so it has no lock
+        # uv lock runs without --no-build: a floor without a wheel then fails in the sync instead of being skipped
+        run: |
+          uv lock --resolution lowest-direct
+          uv sync --locked --resolution lowest-direct --group dev --no-build
 
       - name: Tests
         run: .venv/bin/pytest tests -n auto
