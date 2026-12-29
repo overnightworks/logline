@@ -56,11 +56,11 @@
     },
     "error_type": { "type": "string", "use": "the exception's class name" },
     "status": {
-      "type": "integer",
-      "use": "the HTTP status of an outbound call, or the status the client got for a WebSocket upgrade the app did not accept"
+      "type": "integer, `null` for none",
+      "use": "the HTTP status of an outbound call or of a request line, or the status the client got for a WebSocket upgrade the app did not accept"
     },
     "close_code": {
-      "type": "integer",
+      "type": "integer, `null` for none",
       "use": "the close code of a WebSocket session, from the closed set the protocol defines"
     },
     "sub": { "class": "person", "type": "string", "use": "the person" },

@@ -53,7 +53,7 @@ def test_a_threaded_host_writes_the_requests_method_outcome_and_status(
     status: int,
     outcome: Outcome,
 ) -> None:
-    """REQUEST-4, REQUEST-5, REQUEST-6, REQUEST-7."""
+    """REQUEST-4, REQUEST-5, REQUEST-6, REQUEST-7, REQUEST-16."""
     _, lines = serve_threaded_requests(capsys, [Call(path, method=sent)])
 
     (line,) = lines.request_lines()

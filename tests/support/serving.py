@@ -150,14 +150,22 @@ def serve_requests(
     return output, logs
 
 
-async def send_a_raw_request_answered_with_400(
+async def send_a_raw_request(
     base_url: str, request_for_host: Callable[[str], str]
-) -> None:
-    """Send the request text `request_for_host` builds over a bare socket and expect a 400."""
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """Send the request text `request_for_host` builds over a bare socket, which stays open."""
     host, port = base_url.removeprefix("http://").split(":")
     reader, writer = await asyncio.open_connection(host, int(port))
     writer.write(request_for_host(host).encode())
     await writer.drain()
+    return reader, writer
+
+
+async def send_a_raw_request_answered_with_400(
+    base_url: str, request_for_host: Callable[[str], str]
+) -> None:
+    """Send the request text `request_for_host` builds over a bare socket and expect a 400."""
+    reader, writer = await send_a_raw_request(base_url, request_for_host)
     assert (await reader.readline()).startswith(b"HTTP/1.1 400")
     writer.close()
 

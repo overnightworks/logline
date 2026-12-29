@@ -27,10 +27,11 @@ writes it through `RequestLine`. A rule that names only the middleware is its al
 - REQUEST-5: `method` is `CONNECT`, `DELETE`, `GET`, `HEAD`, `OPTIONS`, `PATCH`, `POST`, `PUT` or `TRACE`, and
   `_OTHER` for any other token.
 - REQUEST-6: `outcome` is `cancelled` when a `BaseException` that is no `Exception` leaves the app, or for
-  `RequestLine` the block, before the line is written, else `failed` when an `Exception` does so or from status
-  500, else `ok`, 4xx included.
+  `RequestLine` the block, before the line is written, and `failed` when an `Exception` does so.
+- REQUEST-16: When no exception leaves before the line is written, `outcome` is `cancelled` under the middleware
+  when `status` is `null`, else `failed` from status 500, else `ok`, 4xx included.
 - REQUEST-7: `status` is the status the middleware saw sent, or a `RequestLine` host set, before the line is
-  written, else 500.
+  written, else under the middleware `null` when the app had been handed `http.disconnect` before that, else 500.
 - REQUEST-8: The middleware writes the line with the last body chunk, else when the app ends: later work is not
   in `duration_ms`, and a later exception changes neither `outcome` nor `status`.
 - REQUEST-9: `sub` is `null` until the host calls `set_sub` with the request's scope.
@@ -39,8 +40,21 @@ writes it through `RequestLine`. A rule that names only the middleware is its al
 
 Under uvicorn an exception stands on `asgi_app.failed`, not on the request line
 ([Errors](logging-standard.md#errors)). Under the middleware a cancellation still reaches the server, which
-answers 500 before the response starts; once it has started, the line keeps the sent status, such as 200,
-beside `cancelled`, so read the two together.
+answers 500 before the response starts while the connection stands; the line says 500 beside `cancelled`, or
+`null` when the app had been handed `http.disconnect`. Once the response has started, the line keeps the sent
+status, such as 200, beside `cancelled`, so read the two together.
+
+Known gaps of the middleware:
+
+- A handed `http.disconnect` says that the server reported the connection gone, not that the client left: a
+  half-closed connection reads the same, and so does one the server closed itself, such as after uvicorn's own
+  400 on a malformed chunk. An app that never calls `receive` and returns unanswered or raises after the client
+  left reads `failed` with 500.
+- A disconnect that leaves the app as an `Exception` reads `failed` with `status` `null`, like Starlette's
+  `ClientDisconnect` from a body read by hand, or the `RuntimeError` of a `BaseHTTPMiddleware` above a
+  middleware that holds the response's start: logline imports no web framework, so it cannot tell them from a
+  failure.
+- An app whose own fault makes it return unanswered only after the client left reads `cancelled`.
 
 ## The WebSocket session line
 

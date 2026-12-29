@@ -128,7 +128,9 @@ def _note_framework_route(scope: Scope, record: _RequestRecord) -> None:
         record.route = getattr(scope.get("route"), "path", None)
 
 
-def _outcome_of_status(status: int) -> Outcome:
+def _outcome_of_status(status: int | None) -> Outcome:
+    if status is None:
+        return Outcome.CANCELLED
     return Outcome.FAILED if status >= _FIRST_SERVER_ERROR_STATUS else Outcome.OK
 
 
@@ -170,6 +172,7 @@ class RequestLine:
         self._trace = trace
         self._span: Context | None = None
         self._status: int | None = None
+        self._disconnected = False
         self._written = False
         self._stopwatch = Stopwatch()
 
@@ -202,7 +205,8 @@ class RequestLine:
         if self._written:
             return
         self._written = True
-        status = self._status or _STATUS_WHEN_NONE_SENT
+        # After a disconnect the server sends nothing of the app's: no number is known to be true.
+        status = self._status or (None if self._disconnected else _STATUS_WHEN_NONE_SENT)
         # The request's span is current, so the line's `trace_id` is its span ids' trace.
         with closing_line(self._span) as span_ids:
             _request_logger.info(
@@ -221,6 +225,10 @@ class _ScopeRequestLine(RequestLine):
 
     def __init__(self, scope: Scope) -> None:
         self._open(scope["method"], request_trace(scope["headers"]), _open_record(scope))
+
+    def note_disconnect(self) -> None:
+        """Note that the app was handed `http.disconnect`."""
+        self._disconnected = True
 
     def note_framework_route(self, scope: Scope) -> None:
         _note_framework_route(scope, self._record)
@@ -257,6 +265,12 @@ class RequestLineMiddleware:
     async def _write_request_line(self, scope: Scope, receive: Receive, send: Send) -> None:
         line = _ScopeRequestLine(scope)
 
+        async def receive_noting_disconnect() -> Message:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                line.note_disconnect()
+            return message
+
         async def send_noting_status(message: Message) -> None:
             if message["type"] == "http.response.start":
                 line.set_status(message["status"])
@@ -267,7 +281,7 @@ class RequestLineMiddleware:
 
         with line:
             try:
-                await self._app(scope, receive, send_noting_status)
+                await self._app(scope, receive_noting_disconnect, send_noting_status)
             finally:
                 line.note_framework_route(scope)
 

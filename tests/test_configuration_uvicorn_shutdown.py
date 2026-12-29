@@ -8,7 +8,12 @@ from logline import configure
 from logline.standard import BASE_KEYS
 from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
 from tests.support.raw_app import HELD_PATH, HELD_SOCKET_PATH, RawApp
-from tests.support.serving import HTTP_IMPLEMENTATIONS, WrittenEvents, serve_with_server
+from tests.support.serving import (
+    HTTP_IMPLEMENTATIONS,
+    WrittenEvents,
+    send_a_raw_request,
+    serve_with_server,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("isolated_logging")]
 
@@ -16,10 +21,9 @@ _WAITING = "server_shutdown.waiting"
 
 
 async def _start_held_request(base_url: str, app: RawApp) -> asyncio.StreamWriter:
-    host, port = base_url.removeprefix("http://").split(":")
-    _, writer = await asyncio.open_connection(host, int(port))
-    writer.write(f"GET {HELD_PATH} HTTP/1.1\r\nHost: {host}\r\n\r\n".encode())
-    await writer.drain()
+    _, writer = await send_a_raw_request(
+        base_url, lambda host: f"GET {HELD_PATH} HTTP/1.1\r\nHost: {host}\r\n\r\n"
+    )
     await app.entered.wait()
     return writer
 
