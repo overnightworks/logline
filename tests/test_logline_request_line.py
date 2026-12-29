@@ -180,7 +180,7 @@ def test_a_request_whose_endpoint_raised_logs_500_and_a_traceback_without_its_lo
 def test_the_request_line_names_how_the_request_ended(
     capsys: pytest.CaptureFixture[str], path: str, status: int, outcome: Outcome
 ) -> None:
-    """EVENT-2, REQUEST-6, REQUEST-7."""
+    """EVENT-2, REQUEST-6, REQUEST-7, REQUEST-16."""
     _, lines = serve_requests(capsys, [get(path, **{"x-secret": "value"})])
 
     (line,) = lines.request_lines()
@@ -409,7 +409,7 @@ def test_an_app_that_sent_no_response_logs_500(captured_logs: CapturedLogs) -> N
 def test_a_line_keeps_the_status_already_sent(
     capsys: pytest.CaptureFixture[str], path: str, status: int, outcome: Outcome, cut_short: bool
 ) -> None:
-    """REQUEST-6, REQUEST-7."""
+    """REQUEST-6, REQUEST-7, REQUEST-16."""
     configure("request-service")
     cut = pytest.raises(httpx.RemoteProtocolError) if cut_short else contextlib.nullcontext()
 
@@ -500,7 +500,7 @@ def test_the_line_of_a_left_client_keeps_a_status_only_when_the_app_sent_one(
     status: int | None,
     outcome: Outcome,
 ) -> None:
-    """REQUEST-6, REQUEST-7."""
+    """REQUEST-6, REQUEST-7, REQUEST-16."""
     configure("request-service")
     entered = asyncio.Event()
 
@@ -532,7 +532,7 @@ async def _returns_unanswered(scope: Scope, receive: Receive, send: Send) -> Non
 def test_an_unanswered_request_of_a_connected_client_logs_the_500_the_server_answers(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """REQUEST-6, REQUEST-7."""
+    """REQUEST-7, REQUEST-16."""
     app = RequestLineMiddleware(_returns_unanswered)
     config = uvicorn.Config(app, log_config=None, lifespan="off")
 
