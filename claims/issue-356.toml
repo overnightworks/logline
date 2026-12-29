@@ -1,0 +1,8 @@
+claim_id = "d5abf0b907ef4a4191a17fa60e7d26ff"
+agent = "Claude d2209274-7a1f-49b3-92d9-cdc6b60613d8"
+role = "builder"
+base = "3363fc0356b336c1e5357ea0b74f761e739494f6"
+branch = "claude/issue-356-a-client-that-leaves-before-the-answer-s"
+scope = ["docs/host-contract.md", "docs/logging-standard.md", "src/logline/request.py", "src/logline/standard.json", "tests/support", "tests/test_logline_request_line.py"]
+opened_commit = "4a552815fb92f63aacfc0cc00a57a4d76322ba4e"
+whole_reason = "One rule of the request line, its public description and its proof change together; none is true without the others."
