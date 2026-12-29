@@ -1,12 +1,15 @@
 import asyncio
 import contextlib
-from collections.abc import Awaitable, Callable, MutableMapping
+from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 import uvicorn
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.responses import Response, StreamingResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from logline import (
     REQUEST_EVENT,
@@ -43,7 +46,14 @@ from tests.support.apps import (
 )
 from tests.support.clock import Clock
 from tests.support.loggers import UVICORN_ERROR_LOGGER, CapturedLogs
-from tests.support.serving import Call, get, serve, serve_requests
+from tests.support.serving import (
+    Call,
+    get,
+    send_a_raw_request,
+    serve,
+    serve_requests,
+    serve_requests_answered,
+)
 from tests.support.standard import (
     REQUEST_LINE_FIELDS,
     assert_carried_only_under_person_fields,
@@ -412,6 +422,125 @@ def test_a_line_keeps_the_status_already_sent(
 
     (line,) = LogStream(capsys.readouterr().out).request_lines()
     assert (line["status"], line["outcome"]) == (status, outcome.value)
+
+
+def _stream_that_never_ends(*chunks_before_the_wait: bytes) -> ASGIApp:
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        async def chunks() -> AsyncIterator[bytes]:
+            for chunk in chunks_before_the_wait:
+                yield chunk
+            await asyncio.Event().wait()
+            yield b"never sent"
+
+        await StreamingResponse(chunks())(scope, receive, send)
+
+    return app
+
+
+def _once_the_client_left(then: ASGIApp) -> ASGIApp:
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        while (await receive())["type"] != "http.disconnect":
+            pass
+        await then(scope, receive, send)
+
+    return app
+
+
+def _raising(failure: BaseException) -> ASGIApp:
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        raise failure
+
+    return app
+
+
+@pytest.mark.parametrize(
+    ("app", "read_before_leaving", "status", "outcome"),
+    [
+        pytest.param(
+            GZipMiddleware(_stream_that_never_ends()),
+            None,
+            None,
+            Outcome.CANCELLED,
+            id="returned-while-a-layer-held-the-start",
+        ),
+        pytest.param(
+            _once_the_client_left(_raising(ValueError())),
+            None,
+            None,
+            Outcome.FAILED,
+            id="raised-an-exception-after-the-disconnect",
+        ),
+        pytest.param(
+            _once_the_client_left(_raising(asyncio.CancelledError())),
+            None,
+            None,
+            Outcome.CANCELLED,
+            id="raised-a-cancellation-after-the-disconnect",
+        ),
+        pytest.param(
+            _once_the_client_left(Response()),
+            None,
+            200,
+            Outcome.OK,
+            id="answered-after-the-disconnect",
+        ),
+        pytest.param(
+            _stream_that_never_ends(b"first chunk"),
+            b"first chunk",
+            200,
+            Outcome.OK,
+            id="left-mid-stream",
+        ),
+    ],
+)
+def test_the_line_of_a_left_client_keeps_a_status_only_when_the_app_sent_one(
+    capsys: pytest.CaptureFixture[str],
+    app: ASGIApp,
+    read_before_leaving: bytes | None,
+    status: int | None,
+    outcome: Outcome,
+) -> None:
+    """REQUEST-6, REQUEST-7."""
+    configure("request-service")
+    entered = asyncio.Event()
+
+    async def entering_app(scope: Scope, receive: Receive, send: Send) -> None:
+        entered.set()
+        await app(scope, receive, send)
+
+    async def exercise(base_url: str) -> None:
+        reader, writer = await send_a_raw_request(
+            base_url,
+            lambda host: f"GET / HTTP/1.1\r\nHost: {host}\r\nAccept-Encoding: gzip\r\n\r\n",
+        )
+        await entered.wait()
+        if read_before_leaving is not None:
+            await reader.readuntil(read_before_leaving)
+        writer.close()
+
+    served = RequestLineMiddleware(entering_app)
+    serve(uvicorn.Config(served, log_config=None, lifespan="off"), exercise)
+
+    (line,) = LogStream(capsys.readouterr().out).request_lines()
+    assert (line["status"], line["outcome"]) == (status, outcome.value)
+
+
+async def _returns_unanswered(scope: Scope, receive: Receive, send: Send) -> None:
+    return None
+
+
+def test_an_unanswered_request_of_a_connected_client_logs_the_500_the_server_answers(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """REQUEST-6, REQUEST-7."""
+    app = RequestLineMiddleware(_returns_unanswered)
+    config = uvicorn.Config(app, log_config=None, lifespan="off")
+
+    _, lines, (answer,) = serve_requests_answered(capsys, [get("/")], config=config)
+
+    (line,) = lines.request_lines()
+    assert answer.status_code == 500
+    assert (line["status"], line["outcome"]) == (500, Outcome.FAILED.value)
 
 
 def test_a_request_line_carries_its_own_fields_and_no_other(

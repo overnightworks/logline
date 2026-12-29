@@ -211,8 +211,8 @@ What the check does not see, so a clean result is not a proof:
 | `parent_span_id` | 16 hex digits, `null` for none | the span that started it |
 | `reason` | code from a closed set in the app | why it was refused, failed or ended |
 | `error_type` | string | the exception's class name |
-| `status` | integer | the HTTP status of an outbound call, or the status the client got for a WebSocket upgrade the app did not accept |
-| `close_code` | integer | the close code of a WebSocket session, from the closed set the protocol defines |
+| `status` | integer, `null` for none | the HTTP status of an outbound call or of a request line, or the status the client got for a WebSocket upgrade the app did not accept |
+| `close_code` | integer, `null` for none | the close code of a WebSocket session, from the closed set the protocol defines |
 | `sub` | string | the person |
 | `ip` | string, `null` for none | the client address |
 
